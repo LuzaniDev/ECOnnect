@@ -386,7 +386,7 @@ async def list_clientes(
                Emp.Codigo,
                Clg.Codigo                                          AS Cliente,
                Clg.Nome,
-               COALESCE(Clg.FoneCelular, Clg.Fone)                 AS Fone,
+               COALESCE(NULLIF(TRIM(Clg.FoneCelular), ''), NULLIF(TRIM(Clg.Fone), '')) AS Fone,
                Clg.Fone                                            AS FoneFixo,
                Clg.FoneCelular                                     AS FoneCelular
           FROM TRecClienteGeral Clg

@@ -153,7 +153,7 @@ SELECT {paginacao}
        Clg.Codigo                                          AS Cliente,
        Clg.Nome,
        Clg.CpfCnpj,
-       COALESCE(Clg.FoneCelular, Clg.Fone)                 AS Fone,
+       COALESCE(NULLIF(TRIM(Clg.FoneCelular), ''), NULLIF(TRIM(Clg.Fone), '')) AS Fone,
        Clg.Endereco,
        Clg.NumeroEndereco,
        Clg.Bairro,

@@ -1,7 +1,7 @@
 import os
 import sys
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QAction
 from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QFrame,
     QMessageBox,
+    QSystemTrayIcon,
+    QMenu,
 )
 from frontend.app.api.client import client
 from frontend.app.views.settings import UserSettingsView
@@ -25,7 +27,7 @@ from frontend.app.views.template_form import TemplateFormView
 from frontend.app.views.meta_view import MetaView
 from frontend.app.widgets.sidebar import Sidebar
 from frontend.app.widgets.dialogs import show_error
-from frontend.app.widgets.loading_overlay import LoadingOverlay
+from frontend.app.widgets.loading_popup import LoadingPopup
 from frontend.app.widgets.worker import run_in_thread
 from frontend.app.core.logger import logger
 from frontend.app.core.firebird_client import fb
@@ -63,8 +65,63 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(self.outer)
 
+        app = QApplication.instance()
+        app.setQuitOnLastWindowClosed(False)
+        app.aboutToQuit.connect(self._on_quit)
+
         self._setup_theme()
         self._show_login()
+        self._setup_tray()
+
+    def _setup_tray(self):
+        self.tray_icon = QSystemTrayIcon(self)
+        icon_path = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            "assets", "app_icon.ico"
+        )
+        if os.path.exists(icon_path):
+            self.tray_icon.setIcon(QIcon(icon_path))
+            self.tray_icon.setToolTip("ECOnnect")
+
+        tray_menu = QMenu()
+        show_action = QAction("Abrir ECOnnect", self)
+        show_action.triggered.connect(self._show_from_tray)
+        tray_menu.addAction(show_action)
+        tray_menu.addSeparator()
+        quit_action = QAction("Sair", self)
+        quit_action.triggered.connect(self._quit_app)
+        tray_menu.addAction(quit_action)
+
+        self.tray_icon.setContextMenu(tray_menu)
+        self.tray_icon.activated.connect(self._on_tray_activated)
+        self.tray_icon.show()
+
+    def _show_from_tray(self):
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def _on_tray_activated(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+            self._show_from_tray()
+
+    def _quit_app(self):
+        QApplication.instance().quit()
+
+    def _on_quit(self):
+        if self.tray_icon:
+            self.tray_icon.hide()
+
+    def closeEvent(self, event):
+        event.ignore()
+        self.hide()
+        self.tray_icon.showMessage(
+            "ECOnnect",
+            "ECOnnect continua rodando em segundo plano.\n"
+            "Clique com o botão direito no ícone para sair.",
+            QSystemTrayIcon.MessageIcon.Information,
+            3000
+        )
 
     def _setup_theme(self):
         theme_manager.apply_theme(self)
@@ -130,12 +187,12 @@ class MainWindow(QMainWindow):
         self.resize(1200, 800)
 
         self._show_loading_overlay()
-        self._start_initial_scan()
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(500, self._pos_scan)
 
     def _show_loading_overlay(self):
         self._clear_content()
-        self._loading_overlay = LoadingOverlay(self)
-        self._loading_overlay.set_indeterminate("Preparando processamento de boletos...")
+        self._loading_overlay = LoadingPopup(self, block_mouse=True)
         self.content_layout.addWidget(self._loading_overlay)
         self._loading_overlay.show()
         QApplication.processEvents()
@@ -146,51 +203,8 @@ class MainWindow(QMainWindow):
             self._loading_overlay.deleteLater()
             self._loading_overlay = None
 
-    def _start_initial_scan(self):
-        total = 0
-        try:
-            from frontend.app.services.boleto_watcher import executar_scan_completo
-            from frontend.app.config import settings as _st
-
-            resp = QMessageBox.question(
-                self, "Processar Boletos",
-                "Deseja processar os ultimos "
-                f"{_st.MAX_PDFS_PER_SCAN} boletos agora?\n\n"
-                "Isso pode levar alguns minutos, "
-                "mas seus dados ficarao completos.",
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
-
-            if resp == QMessageBox.Yes:
-                logger.info(
-                    "APP",
-                    f"Processando ultimos {_st.MAX_PDFS_PER_SCAN} boletos...")
-                self._loading_overlay.set_indeterminate(
-                    "Processando boletos...")
-                QApplication.processEvents()
-                total = executar_scan_completo(
-                    max_pdfs=_st.MAX_PDFS_PER_SCAN)
-                logger.info(
-                    "APP",
-                    f"Scan concluido: {total} boletos processados")
-            else:
-                logger.info(
-                    "APP",
-                    "Usuario optou por nao processar boletos agora")
-        except Exception as e:
-            logger.error("APP", f"Erro no scan de boletos: {e}")
-            import traceback
-            logger.error("APP", traceback.format_exc())
-
-        if hasattr(self, "_loading_overlay") and self._loading_overlay:
-            self._loading_overlay.set_indeterminate(
-                f"{total} boletos processados"
-                if total else "Nenhum boleto pendente")
-            from PySide6.QtCore import QTimer
-            QTimer.singleShot(800, self._pos_scan)
-
     def _pos_scan(self):
         self._hide_loading_overlay()
-        self._init_watcher()
         self._show_main()
         # Verifica jobs perdidos enquanto estava offline
         try:
@@ -198,15 +212,6 @@ class MainWindow(QMainWindow):
                 self.mundo_bots._check_missed_jobs()
         except Exception:
             pass
-
-    def _init_watcher(self):
-        try:
-            from frontend.app.services.boleto_watcher import BoletoWatcher
-            self._boleto_watcher = BoletoWatcher()
-            self._boleto_watcher.start()
-            logger.info("APP", "BoletoWatcher (watchdog) iniciado")
-        except Exception as e:
-            logger.error("APP", f"Erro ao iniciar BoletoWatcher: {e}")
 
     def _show_main(self):
         self._clear_content()

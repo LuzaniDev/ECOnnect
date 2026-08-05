@@ -36,6 +36,8 @@ Name: "desktopicon"; Description: "Criar atalho na &Area de Trabalho"; GroupDesc
 
 [Files]
 Source: "..\dist\ECOnnect\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\ECOnnectWatcher.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\tools\nssm.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\ECOnnect"; Filename: "{app}\ECOnnect.exe"; WorkingDir: "{app}"
@@ -43,9 +45,21 @@ Name: "{commondesktop}\ECOnnect"; Filename: "{app}\ECOnnect.exe"; WorkingDir: "{
 
 [Run]
 Filename: "{app}\ECOnnect.exe"; Description: "Iniciar ECOnnect"; Flags: postinstall nowait skipifsilent shellexec
+Filename: "{app}\nssm.exe"; Parameters: "install ECOnnectWatcher ""{app}\ECOnnectWatcher.exe"""; Flags: runhidden; StatusMsg: "Instalando servico vigia de boletos..."
+Filename: "{app}\nssm.exe"; Parameters: "set ECOnnectWatcher AppDirectory ""{app}"""; Flags: runhidden
+Filename: "{app}\nssm.exe"; Parameters: "set ECOnnectWatcher AppStdout ""{app}\watcher.log"""; Flags: runhidden
+Filename: "{app}\nssm.exe"; Parameters: "set ECOnnectWatcher AppStderr ""{app}\watcher.err.log"""; Flags: runhidden
+Filename: "{app}\nssm.exe"; Parameters: "set ECOnnectWatcher AppRotateFiles 1"; Flags: runhidden
+Filename: "{app}\nssm.exe"; Parameters: "set ECOnnectWatcher AppRotateBytes 1048576"; Flags: runhidden
+Filename: "{app}\nssm.exe"; Parameters: "set ECOnnectWatcher AppExit Default Restart"; Flags: runhidden
+Filename: "{app}\nssm.exe"; Parameters: "set ECOnnectWatcher AppThrottle 30000"; Flags: runhidden
+Filename: "{app}\nssm.exe"; Parameters: "set ECOnnectWatcher Start SERVICE_AUTO_START"; Flags: runhidden
+Filename: "{app}\nssm.exe"; Parameters: "start ECOnnectWatcher"; Flags: runhidden; StatusMsg: "Iniciando servico vigia de boletos..."
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/c taskkill /f /im ECOnnect.exe 2>nul"; Flags: runhidden
+Filename: "{app}\nssm.exe"; Parameters: "stop ECOnnectWatcher"; Flags: runhidden skipifdoesntexist
+Filename: "{app}\nssm.exe"; Parameters: "remove ECOnnectWatcher confirm"; Flags: runhidden skipifdoesntexist
 
 [Code]
 const

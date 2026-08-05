@@ -63,6 +63,19 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
+echo [3.5/4] Build ECOnnectWatcher (onefile)...
+pyinstaller "%CD%\ECOnnectWatcher.spec" --clean --noconfirm
+if %errorlevel% neq 0 (
+    echo [ERROR] PyInstaller ECOnnectWatcher falhou.
+    pause
+    exit /b 1
+)
+if not exist "%CD%\dist\ECOnnectWatcher.exe" (
+    echo [ERROR] ECOnnectWatcher.exe nao encontrado apos o build.
+    pause
+    exit /b 1
+)
+
 rem ---- Pos-build validation ----
 if not exist "%CD%\dist\ECOnnect\ECOnnect.exe" (
     echo [ERROR] Executavel nao encontrado apos o build.
@@ -80,9 +93,13 @@ if !EXE_SIZE! LSS 10000000 (
 echo [4/4] Build concluido!
 echo.
 echo Saida: %CD%\dist\ECOnnect\
+echo   dist\ECOnnectWatcher.exe (servico vigia de boletos)
 echo.
 echo Para criar o instalador, execute:
 echo   scripts\build_installer.bat
+echo.
+echo IMPORTANTE: o instalador registra o servico ECOnnectWatcher (NSSM).
+echo   Garanta que tools\nssm.exe esteja presente antes de buildar o installer.
 echo.
 
 pause

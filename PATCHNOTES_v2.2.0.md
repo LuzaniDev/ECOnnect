@@ -2,7 +2,7 @@
 
 ## Novas Funcionalidades
 
-### 👁️ ECOnnectWatcher — Serviço Vigia de Boletos (Windows/NSSM)
+### ECOnnectWatcher — Serviço Vigia de Boletos (Windows/NSSM)
 - Novo serviço de Windows **independente do ECOnnect** que vigia a pasta de geração de boletos em tempo real
 - Instalado automaticamente junto com o ECOnnect pelo instalador (via NSSM) e inicia junto com o Windows (`SERVICE_AUTO_START`)
 - O ECOnnect **não trava mais**: sem prompt de scan no início e sem watcher embutido — o app abre direto e **somente lê** o que o serviço preenche
@@ -10,19 +10,19 @@
 - Log próprio (`watcher.log`) com rotação automática
 - O serviço **só vigia arquivos novos**; boletos acumulados continuam sendo processados pelo ECOnnect Inicializador
 
-### 🧾 Suporte a Boletos "Acoplados" (BoletoTemp*.pdf — Sicredi)
+### Suporte a Boletos "Acoplados" (BoletoTemp*.pdf — Sicredi)
 - Reconhecimento do novo padrão de boletos gerados pela eCobrança: `BoletoTemp*.pdf` com **múltiplas páginas, 1 boleto por página**
 - O serviço e o Inicializador extraem **cada página** separadamente (linha digitável + código de barras + nosso número) e registram **um boleto por parcela** em `BOLETO_GERADO`
 - Nosso número normalizado (`26/200485-9` → `262004859`) validado cruzado com o próprio código de barras
 - `CAMINHOPDF` mantém o arquivo original (o usuário navega até a página ao abrir)
 
-### 📱 Prioridade ao Celular no Retorno dos Clientes
+### Prioridade ao Celular no Retorno dos Clientes
 - Todos os retornos de cliente agora priorizam o **celular** (`FoneCelular` antes do telefone fixo)
 - O campo "Celular" aparece preenchido mesmo quando o número só existe no telefone fixo (ou só no celular)
 - Aplicado em: tabela de cobrança, clientes agendados, seletor de grupos, detalhe do cliente e placeholders `{{phone}}` / `celular`
 - API de clientes passou a retornar também `fone_fixo` e `fone_celular` (origens)
 
-### ✍️ Gravação Inteligente do Telefone no Grupo
+### Gravação Inteligente do Telefone no Grupo
 - Ao salvar um cliente no grupo, o telefone é gravado **no campo de onde foi puxado** (celular ou fixo)
 - Se os dois campos estiverem vazios, **preenche nos dois**
 - Se a origem for desconhecida, o sistema casa com o valor atual no banco e prioriza o celular

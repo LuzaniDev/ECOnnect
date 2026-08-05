@@ -1,8 +1,12 @@
 import json
+import os
+import sys
 import httpx
 import fdb
 from datetime import datetime, date, timedelta
 from uuid import UUID
+from pathlib import Path
+
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -16,7 +20,7 @@ SELECT Par.Empresa,
        Clg.Codigo                                          AS Cliente,
        Clg.Nome,
        Clg.CpfCnpj,
-       COALESCE(Clg.Fone, Clg.FoneCelular)                 AS Fone,
+        COALESCE(Clg.FoneCelular, Clg.Fone)                 AS Fone,
        Clg.Endereco,
        Clg.NumeroEndereco,
        Clg.Bairro,
@@ -76,6 +80,20 @@ SELECT COUNT(*) FROM TRecParcela
 """
 
 
+def _log_cbs(msg: str, level: str = "INFO") -> None:
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
+    try:
+        if getattr(sys, "frozen", False):
+            log_file = Path(sys.executable).parent / "econnect.log"
+        else:
+            log_file = Path(__file__).parent.parent.parent / "econnect.log"
+        with open(str(log_file), "a", encoding="utf-8") as f:
+            f.write(f"{ts} [{level}] cbs: {msg}\n")
+            f.flush()
+    except Exception:
+        pass
+
+
 def _get_fb_connection(empresa: str, configs: list[CompanyConfig]):
     for c in configs:
         if c.company_code == empresa:
@@ -86,7 +104,13 @@ def _get_fb_connection(empresa: str, configs: list[CompanyConfig]):
                 charset="WIN1252",
             )
             return conn
-    raise ValueError(f"Firebird config not found for empresa {empresa}")
+    from ..config import settings as backend_settings
+    return fdb.connect(
+        dsn=backend_settings.FB_DATABASE.replace("/", "\\"),
+        user=backend_settings.FB_USER,
+        password=backend_settings.FB_PASSWORD,
+        charset="WIN1252",
+    )
 
 
 def _format_date(raw) -> str:
@@ -165,14 +189,23 @@ class ClientBillingService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def sync_client_to_firebird(self, client_code: str, client_name: str, client_phone: str, eco_empresa: str):
+    async def sync_client_to_firebird(self, client_code: str, client_name: str, client_phone: str, eco_empresa: str, phone_field: str = ""):
         try:
             result = await self.db.execute(
                 select(CompanyConfig).where(CompanyConfig.company_code == eco_empresa)
             )
             company = result.scalar_one_or_none()
             if not company:
-                return
+                from ..config import settings as backend_settings
+                company = CompanyConfig(
+                    company_code=eco_empresa,
+                    fb_database=backend_settings.FB_DATABASE,
+                    fb_user=backend_settings.FB_USER,
+                    fb_password=backend_settings.FB_PASSWORD,
+                )
+                self.db.add(company)
+                await self.db.commit()
+                await self.db.refresh(company)
             fb_conn = fdb.connect(
                 dsn=company.fb_database.replace("/", "\\"),
                 user=company.fb_user,
@@ -182,9 +215,41 @@ class ClientBillingService:
             try:
                 cursor = fb_conn.cursor()
                 cursor.execute(
-                    "UPDATE TRecClienteGeral SET Nome = ?, Fone = ? WHERE Codigo = ?",
-                    (client_name, client_phone, client_code)
+                    "SELECT Fone, FoneCelular FROM TRecClienteGeral WHERE Codigo = ?",
+                    (client_code,),
                 )
+                row = cursor.fetchone()
+                cur_fone = str(row[0] or "").strip() if row else ""
+                cur_cel = str(row[1] or "").strip() if row else ""
+
+                target = phone_field or "auto"
+                if target not in ("Fone", "FoneCelular"):
+                    if not cur_fone and not cur_cel:
+                        target = "both"
+                    elif cur_cel and cur_fone and (client_phone == cur_cel or not cur_fone):
+                        target = "FoneCelular"
+                    elif client_phone == cur_fone:
+                        target = "Fone"
+                    elif client_phone == cur_cel:
+                        target = "FoneCelular"
+                    else:
+                        target = "FoneCelular"
+
+                if target == "Fone":
+                    cursor.execute(
+                        "UPDATE TRecClienteGeral SET Nome = ?, Fone = ? WHERE Codigo = ?",
+                        (client_name, client_phone, client_code),
+                    )
+                elif target == "FoneCelular":
+                    cursor.execute(
+                        "UPDATE TRecClienteGeral SET Nome = ?, FoneCelular = ? WHERE Codigo = ?",
+                        (client_name, client_phone, client_code),
+                    )
+                else:
+                    cursor.execute(
+                        "UPDATE TRecClienteGeral SET Nome = ?, Fone = ?, FoneCelular = ? WHERE Codigo = ?",
+                        (client_name, client_phone, client_phone, client_code),
+                    )
                 fb_conn.commit()
             except Exception:
                 fb_conn.rollback()
@@ -192,6 +257,57 @@ class ClientBillingService:
                 fb_conn.close()
         except Exception as e:
             print(f"[sync_client_to_firebird] Erro ao atualizar {client_code}: {e}")
+
+    async def get_client_pendencia_info(
+        self, eco_empresa: str, client_code: str, offset_days: int
+    ) -> tuple[bool, date | None]:
+        result = await self.db.execute(select(CompanyConfig))
+        empresa_configs = result.scalars().all()
+
+        empresa = eco_empresa or "01"
+        _log_cbs(f"get_client_pendencia_info: empresa={empresa}, client_code={client_code}, offset={offset_days}")
+
+        try:
+            fb_conn = _get_fb_connection(empresa, empresa_configs)
+        except Exception as e:
+            _log_cbs(f"Erro ao conectar Firebird: {e}", "ERROR")
+            raise
+
+        try:
+            cursor = fb_conn.cursor()
+            cursor.execute(SIMPLE_COUNT_SQL, (empresa, client_code))
+            count = cursor.fetchone()[0]
+            _log_cbs(f"count={count} para {client_code}")
+            if count == 0:
+                return (False, None)
+
+            cursor.execute(COBRANCA_SQL, (empresa, client_code))
+            rows = cursor.fetchall()
+            _log_cbs(f"rows={len(rows)} para {client_code}")
+            fb_conn.commit()
+        except Exception as e:
+            _log_cbs(f"Erro na query Firebird: {e}", "ERROR")
+            fb_conn.rollback()
+            raise
+        finally:
+            fb_conn.close()
+
+        for row in rows:
+            venc = row[17]
+            if venc is None:
+                continue
+            if isinstance(venc, datetime):
+                venc_date = venc.date()
+            elif isinstance(venc, date):
+                venc_date = venc
+            else:
+                continue
+            send_date = venc_date + timedelta(days=offset_days)
+            _log_cbs(f"primeiro venc={venc_date}, send_date={send_date}")
+            return (True, send_date)
+
+        _log_cbs("nenhum vencimento valido encontrado")
+        return (False, None)
 
     async def _resolve_template_data(self, config: ClientBillingConfig) -> dict:
         if config.billing_template_id:
@@ -235,9 +351,19 @@ class ClientBillingService:
             send_time=data.send_time,
             created_by=user_id,
         )
+        try:
+            has_pendencias, next_date = await self.get_client_pendencia_info(
+                eco_empresa, data.client_code, data.offset_days
+            )
+            config.is_active = has_pendencias
+            config.next_check_date = next_date
+            _log_cbs(f"create_config: {data.client_code} has_pendencias={has_pendencias} next_date={next_date}")
+        except Exception as e:
+            _log_cbs(f"create_config: Erro ao verificar pendências para {data.client_code}: {e}", "ERROR")
         self.db.add(config)
         await self.db.commit()
         await self.db.refresh(config)
+        _log_cbs(f"create_config: config.id={config.id} next_check_date={config.next_check_date}")
         return config
 
     async def list_configs(

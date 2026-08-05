@@ -75,6 +75,7 @@ class GroupClientCreate(BaseModel):
     client_code: str
     client_name: str
     client_phone: str
+    phone_field: Optional[str] = None
 
 
 class BillingGroupCreate(BaseModel):

@@ -29,7 +29,7 @@ if %errorlevel% neq 0 (
 set BUILD_MODE=onedir
 cd /d "%~dp0.."
 
-echo [1/3] Build ECOnnectConfigurador (onedir)...
+echo [1/4] Build ECOnnectConfigurador (onedir)...
 pyinstaller Configurador.spec --noconfirm >nul 2>&1
 if %errorlevel% neq 0 (
     echo [ERROR] Falha ao buildar ECOnnectConfigurador.
@@ -37,7 +37,7 @@ if %errorlevel% neq 0 (
 )
 echo [OK] ECOnnectConfigurador
 
-echo [2/3] Build ECOnnectInicializador (onedir)...
+echo [2/4] Build ECOnnectInicializador (onedir)...
 pyinstaller Inicializador.spec --noconfirm >nul 2>&1
 if %errorlevel% neq 0 (
     echo [ERROR] Falha ao buildar ECOnnectInicializador.
@@ -45,7 +45,15 @@ if %errorlevel% neq 0 (
 )
 echo [OK] ECOnnectInicializador
 
-echo [3/3] Build ECOnnect (onedir - rapido ~30s)...
+echo [3/4] Build ECOnnectWatcher (onedir)...
+pyinstaller ECOnnectWatcher.spec --noconfirm >nul 2>&1
+if %errorlevel% neq 0 (
+    echo [ERROR] Falha ao buildar ECOnnectWatcher.
+    pause & exit /b 1
+)
+echo [OK] ECOnnectWatcher
+
+echo [4/4] Build ECOnnect (onedir - rapido ~30s)...
 pyinstaller ECOnnect.spec --noconfirm
 if %errorlevel% neq 0 (
     echo [ERROR] Falha ao buildar ECOnnect.
@@ -60,6 +68,7 @@ if not exist "dist\rapido" mkdir "dist\rapido" >nul 2>&1
 if exist "dist\ECOnnect" move /y "dist\ECOnnect" "dist\rapido\ECOnnect" >nul 2>&1
 if exist "dist\ECOnnectConfigurador" move /y "dist\ECOnnectConfigurador" "dist\rapido\ECOnnectConfigurador" >nul 2>&1
 if exist "dist\ECOnnectInicializador" move /y "dist\ECOnnectInicializador" "dist\rapido\ECOnnectInicializador" >nul 2>&1
+if exist "dist\ECOnnectWatcher" move /y "dist\ECOnnectWatcher" "dist\rapido\ECOnnectWatcher" >nul 2>&1
 
 rem ---- Print results ----
 echo.
@@ -71,6 +80,7 @@ echo   Para testar:
 echo     dist\rapido\ECOnnect\ECOnnect.exe
 echo     dist\rapido\ECOnnectConfigurador\ECOnnectConfigurador.exe
 echo     dist\rapido\ECOnnectInicializador\ECOnnectInicializador.exe
+echo     dist\rapido\ECOnnectWatcher\ECOnnectWatcher.exe
 echo.
 echo   Dica: edite os .py e copie para _internal\ para
 echo   testar sem rebuildar.

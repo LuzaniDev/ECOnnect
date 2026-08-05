@@ -253,6 +253,7 @@ async def update_group(
             client_code = c["client_code"] if isinstance(c, dict) else c.client_code
             client_name = c["client_name"] if isinstance(c, dict) else c.client_name
             client_phone = c["client_phone"] if isinstance(c, dict) else c.client_phone
+            phone_field = c.get("phone_field", "") if isinstance(c, dict) else ""
             incoming_codes.add(client_code)
 
             if client_code in existing_clients:
@@ -261,7 +262,7 @@ async def update_group(
                 phone_changed = old.client_phone != client_phone
                 if name_changed or phone_changed:
                     service = ClientBillingService(db)
-                    await service.sync_client_to_firebird(client_code, client_name, client_phone, g.eco_empresa or "01")
+                    await service.sync_client_to_firebird(client_code, client_name, client_phone, g.eco_empresa or "01", phone_field)
                 old.client_name = client_name
                 old.client_phone = client_phone
                 old.config_id = old.config_id
@@ -346,6 +347,7 @@ async def register_group(
     errors = []
     success_count = 0
     skipped_count = 0
+    svc = ClientBillingService(db)
     for client in g.clients:
         if client.config_id:
             skipped_count += 1
@@ -369,6 +371,14 @@ async def register_group(
                 send_time=g.send_time,
                 created_by=current_user.id,
             )
+            try:
+                has_pendencias, next_date = await svc.get_client_pendencia_info(
+                    g.eco_empresa, client.client_code, g.offset_days
+                )
+                config.is_active = has_pendencias
+                config.next_check_date = next_date
+            except Exception as e:
+                logger.warning("Erro ao verificar pendências para %s: %s", client.client_name, e)
             db.add(config)
             await db.flush()
             client.config_id = config.id

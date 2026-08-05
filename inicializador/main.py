@@ -25,6 +25,40 @@ from PySide6.QtSvg import QSvgRenderer
 _RESOLVED = {}
 _LINHA_REGEX = re.compile(r"\d{5}\.\d{5}\s+\d{5}\.\d{6}\s+\d{5}\.\d{6}\s+\d\s+\d{14}")
 _FILENAME_REGEX = re.compile(r"^(.+?)(\d[\d_]*)_(\d+)\.pdf$")
+_NOSSO_REGEX = re.compile(r"(\d{2}/\d{6}-\d)")
+
+
+def _normalizar_nosso(nn: str) -> str:
+    return re.sub(r"[^0-9]", "", nn)
+
+
+def _extrair_boletos_por_pagina(pdf_path: str) -> list[dict]:
+    """1 boleto por pagina (boletos acoplados BoletoTemp*.pdf)."""
+    import fitz
+    doc = fitz.open(pdf_path)
+    boletos = []
+    try:
+        for idx in range(doc.page_count):
+            texto = doc[idx].get_text()
+            linha = _extrair_linha(texto)
+            if not linha:
+                continue
+            barcode = _linha_para_barcode(linha)
+            candidatos = sorted(set(re.findall(_NOSSO_REGEX, texto)))
+            if not candidatos:
+                nosso = ""
+            else:
+                norm = [_normalizar_nosso(c) for c in candidatos]
+                nosso = next((n for n in norm if n and (barcode and n in barcode)), None) or norm[0]
+            boletos.append({
+                "pagina": idx,
+                "linha": linha,
+                "barcode": barcode,
+                "nosso": nosso,
+            })
+    finally:
+        doc.close()
+    return boletos
 
 
 def _log(msg: str, level: str = "INFO") -> None:
@@ -361,6 +395,7 @@ class BoletoScanThread(QThread):
 
             self._ph("Descobrindo arquivos PDF...")
             all_pdfs = []
+            temp_paths = set()
             for row in configs:
                 if self._stop_event.is_set():
                     fb.close(); self.finished.emit(False, "Cancelado pelo usuario"); return
@@ -381,6 +416,57 @@ class BoletoScanThread(QThread):
                                 "prefixo": prefixo, "nosso_numero": nosso_numero,
                                 "num_boleto_raw": num_boleto_raw,
                             })
+                        elif fn.lower().startswith("boletotemp") and fn.lower().endswith(".pdf"):
+                            temp_paths.add(os.path.join(root, fn))
+            self._l(f"{len(temp_paths)} PDFs acoplados (BoletoTemp) encontrados")
+
+            if temp_paths:
+                self._ph("Resolvendo boletos acoplados (BoletoTemp)...")
+                temp_nossos = set()
+                temp_entries = {}
+                for tp in sorted(temp_paths):
+                    if self._stop_event.is_set():
+                        fb.close(); self.finished.emit(False, "Cancelado pelo usuario"); return
+                    try:
+                        for b in _extrair_boletos_por_pagina(tp):
+                            if b["nosso"]:
+                                temp_nossos.add(b["nosso"])
+                                temp_entries.setdefault(tp, []).append(b)
+                    except Exception as e:
+                        self._l(f"Erro ao ler BoletoTemp {os.path.basename(tp)}: {e}", "WARNING")
+                trec_nosso_cache = {}
+                for chunk in _chunk_list(sorted(temp_nossos), 300):
+                    if self._stop_event.is_set():
+                        fb.close(); self.finished.emit(False, "Cancelado pelo usuario"); return
+                    conditions = []; params = []
+                    for nn in chunk:
+                        conditions.append("NOSSONUMERO=?")
+                        params.append(nn)
+                    rows = fb.query(
+                        f"SELECT EMPRESA, PORTADOR, NOSSONUMERO, IDTRECPARCELA, NUMEROBOLETO "
+                        f"FROM TRECBOLETO WHERE {' OR '.join(conditions)}", params)
+                    for r in rows:
+                        nn = str(r[2]).strip()
+                        trec_nosso_cache.setdefault(nn, (str(r[0]).strip(), str(r[1]).strip(), r[3], r[4]))
+                n_temp_resolvidos = 0
+                for tp, boletos in temp_entries.items():
+                    for b in boletos:
+                        info = trec_nosso_cache.get(b["nosso"])
+                        if not info:
+                            self._l(
+                                f"BoletoTemp {os.path.basename(tp)} pag.{b['pagina'] + 1}: "
+                                f"sem vinculo TRECBOLETO para nosso {b['nosso']}", "WARNING")
+                            continue
+                        empresa, portador, id_parc, num_bol = info
+                        all_pdfs.append({
+                            "caminho": tp,
+                            "empresa": empresa, "portador": portador,
+                            "prefixo": "", "nosso_numero": b["nosso"],
+                            "num_boleto_raw": "",
+                            "linha": b["linha"], "barcode": b["barcode"],
+                        })
+                        n_temp_resolvidos += 1
+                self._l(f"{n_temp_resolvidos} boletos acoplados resolvidos por pagina")
             total_raw = len(all_pdfs)
             self._l(f"{total_raw} PDFs encontrados")
             if total_raw == 0:
@@ -461,11 +547,15 @@ class BoletoScanThread(QThread):
             def pdf_worker(pdf_info):
                 if self._stop_event.is_set(): return
                 try:
-                    doc = fitz.open(pdf_info["caminho"])
-                    texto = doc[0].get_text(); doc.close()
-                    linha = _extrair_linha(texto)
-                    if not linha: counter.inc(); return
-                    bc = _linha_para_barcode(linha)
+                    if pdf_info.get("linha"):
+                        linha = pdf_info["linha"]
+                        bc = pdf_info.get("barcode") or _linha_para_barcode(linha)
+                    else:
+                        doc = fitz.open(pdf_info["caminho"])
+                        texto = doc[0].get_text(); doc.close()
+                        linha = _extrair_linha(texto)
+                        if not linha: counter.inc(); return
+                        bc = _linha_para_barcode(linha)
                     if not bc: counter.inc(); return
                     key = (pdf_info["empresa"], pdf_info["portador"], pdf_info["nosso_numero"])
                     id_parc, num_bol = trec_cache.get(key, (None, None))

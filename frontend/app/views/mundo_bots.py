@@ -19,6 +19,8 @@ from PySide6.QtGui import QIcon, QPixmap, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 
+
+
 class _FilterPopup(QDialog):
     def __init__(self, all_items: list[tuple[str, str]], selected: set[str] | None = None, parent=None):
         super().__init__(parent)
@@ -151,7 +153,7 @@ SELECT {paginacao}
        Clg.Codigo                                          AS Cliente,
        Clg.Nome,
        Clg.CpfCnpj,
-       COALESCE(Clg.Fone, Clg.FoneCelular)                 AS Fone,
+       COALESCE(Clg.FoneCelular, Clg.Fone)                 AS Fone,
        Clg.Endereco,
        Clg.NumeroEndereco,
        Clg.Bairro,
@@ -3668,7 +3670,6 @@ QTabBar::tab:hover {{
 
         create_title = QLabel("CRIAR GRUPO")
         create_title.setStyleSheet(f"font-size: 10px; color: {t.text_secondary}; font-weight: 700; letter-spacing: 1.5px;")
-        create_layout.addWidget(create_title)
 
         row1 = QHBoxLayout()
         row1.setSpacing(10)
@@ -3693,8 +3694,7 @@ QTabBar::tab:hover {{
             QComboBox {{ background: transparent; border: 1px solid {t.border};
                 border-radius: 5px; padding: 5px {t.SPACING_SM}px; color: {t.text}; font-size: {t.FONT_SM}px; }}
             QComboBox::drop-down {{ border: none; padding-right: 6px; }}
-            QComboBox::down-arrow {{ image: none; border-left: 4px solid transparent;
-                border-right: 4px solid transparent; border-top: 5px solid {t.text}; width: 0; height: 0; }}
+            QComboBox::down-arrow {{ width: 6px; height: 6px; border-radius: 3px; background: {t.text}; }}
             QComboBox QAbstractItemView {{ background: {t.bg}; color: {t.text};
                 selection-background-color: {t.primary}; selection-color: {t.selection_text};
                 border: 1px solid {t.border}; border-radius: 4px; font-size: {t.FONT_SM}px; }}
@@ -3707,8 +3707,8 @@ QTabBar::tab:hover {{
         self.ab_radio_antes = QRadioButton("Dias ANTES:")
         self.ab_radio_antes.setChecked(True)
         self.ab_radio_antes.setStyleSheet(f"""
-            QRadioButton {{ color: {t.text}; font-size: {t.FONT_SM}px; font-weight: 600; spacing: 5px; }}
-            QRadioButton::indicator {{ width: 14px; height: 14px; border-radius: 7px;
+            QRadioButton {{ background: transparent; color: {t.text}; font-size: {t.FONT_SM}px; font-weight: 600; spacing: 5px; }}
+            QRadioButton::indicator {{ background: transparent; width: 14px; height: 14px; border-radius: 7px;
                 border: 2px solid {t.border}; }}
             QRadioButton::indicator:checked {{ background: {t.primary}; border-color: {t.primary}; }}
         """)
@@ -3722,6 +3722,7 @@ QTabBar::tab:hover {{
                 border-radius: 5px; padding: {t.SPACING_XS}px 6px; color: {t.text}; font-size: {t.FONT_SM}px; }}
             QSpinBox:focus {{ border-color: {t.primary}; }}
         """)
+
         row2.addWidget(self.ab_radio_antes)
         row2.addWidget(self.ab_spin_antes)
 
@@ -3754,7 +3755,6 @@ QTabBar::tab:hover {{
             QTimeEdit {{ background: transparent; border: 1px solid {t.border};
                 border-radius: 5px; padding: {t.SPACING_XS}px 6px; color: {t.text}; font-size: {t.FONT_SM}px; }}
             QTimeEdit:focus {{ border-color: {t.primary}; }}
-            QTimeEdit::drop-down {{ border: none; }}
         """)
         row2.addWidget(self.ab_time_edit)
         row2.addStretch()
@@ -3769,6 +3769,7 @@ QTabBar::tab:hover {{
         btn_criar.clicked.connect(self._ab_criar_grupo)
         row2.addWidget(btn_criar)
         create_layout.addLayout(row2)
+        layout.addWidget(create_title)
         layout.addWidget(create_card)
 
         sep = QLabel("MEUS GRUPOS")
@@ -4488,10 +4489,12 @@ QTabBar::tab:hover {{
                 table = dlg._table
                 name = table.item(idx, 2).text().strip() if table.item(idx, 2) else str(row.get("nome", "") or "")
                 phone = table.item(idx, 3).text().strip() if table.item(idx, 3) else ""
+                phone_field = "FoneCelular" if str(row.get("fone_celular", "") or "").strip() else "Fone"
                 client_entry = {
                     "codigo": codigo,
                     "nome": name,
                     "fone": phone or str(row.get("fone", "") or "").strip(),
+                    "phone_field": phone_field,
                 }
                 client_entry["config_id"] = None
                 client_entry["_new"] = group["status"] in ("registered", "error")
@@ -5030,7 +5033,7 @@ QTabBar::tab:hover {{
                         try:
                             payload = {
                                 "client_code": c["codigo"], "client_name": c["nome"],
-                                "client_phone": c["fone"],
+                                "client_phone": c["fone"], "phone_field": c.get("phone_field", ""),
                                 "template_name": tpl.get("name", ""),
                                 "template_method": tpl.get("method", "POST"),
                                 "template_url": tpl.get("url", ""),
@@ -5045,6 +5048,7 @@ QTabBar::tab:hover {{
                                 payload["billing_template_id"] = tpl_bt_id
                             result = create_config(payload)
                             c["config_id"] = result.get("id")
+                            c["next_check_date"] = result.get("next_check_date")
                         except Exception:
                             pass
                     for c in removed:
@@ -5055,7 +5059,7 @@ QTabBar::tab:hover {{
                             pass
                 update_group(group_id, {
                     "clients": [{"client_code": c["codigo"], "client_name": c["nome"],
-                                 "client_phone": c["fone"]} for c in group["clients"]]
+                                 "client_phone": c["fone"], "phone_field": c.get("phone_field", "")} for c in group["clients"]]
                 })
             result = register_group(group_id)
             from frontend.app.api.client_billing_api import list_groups
@@ -5079,6 +5083,7 @@ QTabBar::tab:hover {{
                                 if c["codigo"] == uc["client_code"]:
                                     if uc.get("config_id"):
                                         c["config_id"] = str(uc["config_id"])
+                                        c["next_check_date"] = uc.get("next_check_date")
                                     break
                         if g["status"] == "error":
                             for c in g["clients"]:
@@ -5142,6 +5147,7 @@ QTabBar::tab:hover {{
                             "client_code": c["codigo"],
                             "client_name": c["nome"],
                             "client_phone": c["fone"],
+                            "phone_field": c.get("phone_field", ""),
                             "template_name": tpl.get("name", ""),
                             "template_method": tpl.get("method", "POST"),
                             "template_url": tpl.get("url", ""),
@@ -5157,6 +5163,7 @@ QTabBar::tab:hover {{
                             payload["billing_template_id"] = tpl_bt_id
                         result = create_config(payload)
                         c["config_id"] = result.get("id")
+                        c["next_check_date"] = result.get("next_check_date")
                     except Exception as e:
                         errors.append(f"{c.get('nome', '?')}: erro ao criar: {e}")
                 for c in removed:
@@ -5168,7 +5175,7 @@ QTabBar::tab:hover {{
             try:
                 update_group(group_id, {
                     "clients": [{"client_code": c["codigo"], "client_name": c["nome"],
-                                 "client_phone": c["fone"]} for c in group["clients"]]
+                                 "client_phone": c["fone"], "phone_field": c.get("phone_field", "")} for c in group["clients"]]
                 })
             except Exception as e:
                 errors.append(f"erro ao salvar grupo: {e}")
@@ -5258,7 +5265,7 @@ QTabBar::tab:hover {{
         parts = group["send_time"].split(":")
         time_edit.setTime(QTime(int(parts[0]), int(parts[1])))
         time_edit.setDisplayFormat("HH:mm")
-        time_edit.setStyleSheet(f"QTimeEdit {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {t.RADIUS_SM}px; padding: 7px 12px; color: {t.text}; font-size: {t.FONT_MD}px; min-height: 20px; }} QTimeEdit::drop-down {{ border: none; width: 24px; }}")
+        time_edit.setStyleSheet(f"QTimeEdit {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {t.RADIUS_SM}px; padding: 7px 12px; color: {t.text}; font-size: {t.FONT_MD}px; min-height: 20px; }}")
 
         from PySide6.QtWidgets import QFormLayout
         fl = QFormLayout()

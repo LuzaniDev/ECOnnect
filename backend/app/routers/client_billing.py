@@ -23,6 +23,12 @@ from ..services.audit_service import log_action
 
 router = APIRouter(prefix="/api/client-billing", tags=["client-billing"])
 
+
+@router.get("/ping")
+async def client_billing_ping():
+    return {"status": "ok", "router": "client_billing"}
+
+
 _batch_progress: dict[str, dict] = {}
 
 
@@ -306,7 +312,16 @@ async def _get_fb_conn(db: AsyncSession, empresa: str):
     )
     cc = result.scalar_one_or_none()
     if not cc:
-        raise HTTPException(status_code=404, detail="Configuracao da empresa nao encontrada")
+        from ..config import settings as backend_settings
+        cc = CompanyConfig(
+            company_code=empresa,
+            fb_database=backend_settings.FB_DATABASE,
+            fb_user=backend_settings.FB_USER,
+            fb_password=backend_settings.FB_PASSWORD,
+        )
+        db.add(cc)
+        await db.commit()
+        await db.refresh(cc)
     import fdb
     return fdb.connect(
         dsn=cc.fb_database.replace("/", "\\"),
@@ -371,7 +386,9 @@ async def list_clientes(
                Emp.Codigo,
                Clg.Codigo                                          AS Cliente,
                Clg.Nome,
-               COALESCE(Clg.FoneCelular, Clg.Fone)                 AS Fone
+               COALESCE(Clg.FoneCelular, Clg.Fone)                 AS Fone,
+               Clg.Fone                                            AS FoneFixo,
+               Clg.FoneCelular                                     AS FoneCelular
           FROM TRecClienteGeral Clg
           JOIN TGerEmpresa Emp ON Emp.Codigo = ?
          WHERE 1=1 {' '.join(filtros)}
@@ -394,6 +411,8 @@ async def list_clientes(
                 "codigo": str(r[1] or ""),
                 "nome": str(r[2] or ""),
                 "fone": str(r[3] or "").strip(),
+                "fone_fixo": str(r[4] or "").strip(),
+                "fone_celular": str(r[5] or "").strip(),
             }
             for r in rows
         ],
@@ -410,21 +429,7 @@ async def get_client_pendencias(
     current_user: User = Depends(get_current_user),
 ):
     empresa = current_user.eco_empresa or "01"
-
-    result = await db.execute(
-        select(CompanyConfig).where(CompanyConfig.company_code == empresa)
-    )
-    company_config = result.scalar_one_or_none()
-    if not company_config:
-        raise HTTPException(status_code=404, detail="Configuracao da empresa nao encontrada")
-
-    import fdb
-    fb_conn = fdb.connect(
-        dsn=company_config.fb_database.replace("/", "\\"),
-        user=company_config.fb_user,
-        password=company_config.fb_password,
-        charset="WIN1252",
-    )
+    fb_conn = await _get_fb_conn(db, empresa)
 
     from ..services.client_billing_service import COBRANCA_SQL
     try:
@@ -450,7 +455,9 @@ async def get_client_pendencias(
         "client_code": client_code,
         "client_name": client_row[0] if client_row else "",
         "cpf_cnpj": client_row[1] if client_row else "",
-        "fone": str(client_row[2] or client_row[3] or "").strip() if client_row else "",
+        "fone": str(client_row[3] or client_row[2] or "").strip() if client_row else "",
+        "fone_fixo": str(client_row[2] or "").strip() if client_row else "",
+        "fone_celular": str(client_row[3] or "").strip() if client_row else "",
         "endereco": client_row[4] if client_row else "",
         "numero": client_row[5] if client_row else "",
         "bairro": client_row[6] if client_row else "",

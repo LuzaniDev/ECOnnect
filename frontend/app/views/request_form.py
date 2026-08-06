@@ -45,6 +45,7 @@ class RequestFormView(QWidget):
         self._setup_ui()
 
     def _setup_ui(self):
+        t = theme_manager.current()
         splitter = QSplitter(Qt.Horizontal)
 
         left = QWidget()
@@ -55,7 +56,7 @@ class RequestFormView(QWidget):
         container = QWidget()
         layout = QVBoxLayout(container)
         layout.setContentsMargins(28, 28, 28, 28)
-        layout.setSpacing(16)
+        layout.setSpacing(t.SPACING_MD)
 
         is_admin = self.user.get("role") == "admin"
         title = QLabel("Enviar Mensagem" if not is_admin else "Nova Requisição")
@@ -67,7 +68,7 @@ class RequestFormView(QWidget):
         template_section.setObjectName("formSection")
         template_section.setStyleSheet(FORM_FRAME_STYLE)
         template_layout = QVBoxLayout(template_section)
-        template_layout.setSpacing(8)
+        template_layout.setSpacing(t.SPACING_SM)
 
         template_label = QLabel("Template")
         template_label.setObjectName("sectionLabel")
@@ -93,7 +94,7 @@ class RequestFormView(QWidget):
         phone_section.setObjectName("formSection")
         phone_section.setStyleSheet(FORM_FRAME_STYLE)
         phone_layout = QVBoxLayout(phone_section)
-        phone_layout.setSpacing(8)
+        phone_layout.setSpacing(t.SPACING_SM)
 
         phone_label = QLabel("Telefone do Cliente")
         phone_label.setObjectName("sectionLabel")
@@ -111,7 +112,7 @@ class RequestFormView(QWidget):
         self.link_section.setStyleSheet(FORM_FRAME_STYLE)
         self.link_section.setVisible(is_admin)
         link_layout = QVBoxLayout(self.link_section)
-        link_layout.setSpacing(8)
+        link_layout.setSpacing(t.SPACING_SM)
 
         link_label = QLabel("Link da Mensagem")
         link_label.setObjectName("sectionLabel")
@@ -128,7 +129,7 @@ class RequestFormView(QWidget):
         params_section.setObjectName("formSection")
         params_section.setStyleSheet(FORM_FRAME_STYLE)
         self.params_layout = QVBoxLayout(params_section)
-        self.params_layout.setSpacing(8)
+        self.params_layout.setSpacing(t.SPACING_SM)
 
         params_label = QLabel("Parâmetros da Mensagem")
         params_label.setObjectName("sectionLabel")
@@ -136,17 +137,16 @@ class RequestFormView(QWidget):
 
         self.params_frame = QFrame()
         self.params_inner = QVBoxLayout(self.params_frame)
-        self.params_inner.setSpacing(8)
+        self.params_inner.setSpacing(t.SPACING_SM)
         self.params_frame.setVisible(False)
         self.params_layout.addWidget(self.params_frame)
 
-        t = theme_manager.current()
         self.cooldown_warning = QLabel()
         self.cooldown_warning.setStyleSheet(
-            f"color: {t.warning}; font-size: 12px; padding: 8px 12px; "
+            f"color: {t.warning}; font-size: {t.FONT_SM}px; padding: {t.SPACING_SM}px 12px; "
             f"background-color: rgba({_hex_to_rgb(t.warning)}, 0.1); "
             f"border: 1px solid rgba({_hex_to_rgb(t.warning)}, 0.3); "
-            f"border-radius: 6px;"
+            f"border-radius: {t.RADIUS_SM}px;"
         )
         self.cooldown_warning.setVisible(False)
         self.params_layout.addWidget(self.cooldown_warning)
@@ -159,13 +159,13 @@ class RequestFormView(QWidget):
 
         self.btn_send = QPushButton("Enviar Requisição")
         self.btn_send.setProperty("success", True)
-        self.btn_send.setStyleSheet("font-size: 14px; padding: 12px 32px;")
+        self.btn_send.setStyleSheet(f"font-size: 14px; padding: 12px {t.SPACING_XL}px;")
         self.btn_send.clicked.connect(self._send)
         btn_layout.addWidget(self.btn_send)
 
         self.btn_cancel = QPushButton("Cancelar")
         self.btn_cancel.setProperty("ghost", True)
-        self.btn_cancel.setStyleSheet("font-size: 14px; padding: 12px 32px;")
+        self.btn_cancel.setStyleSheet(f"font-size: 14px; padding: 12px {t.SPACING_XL}px;")
         self.btn_cancel.clicked.connect(lambda: self.saved.emit())
         btn_layout.addWidget(self.btn_cancel)
 
@@ -196,7 +196,7 @@ class RequestFormView(QWidget):
 
         preview_content_frame = QFrame()
         preview_content_frame.setStyleSheet(
-            "border-radius: 10px; margin: 8px 16px; padding: 20px;"
+            f"border-radius: 10px; margin: {t.SPACING_SM}px {t.SPACING_MD}px; padding: 20px;"
         )
         preview_inner = QVBoxLayout(preview_content_frame)
 
@@ -204,7 +204,7 @@ class RequestFormView(QWidget):
             "Selecione um template e preencha\nos parâmetros para visualizar\na mensagem completa."
         )
         self.preview_content.setWordWrap(True)
-        self.preview_content.setStyleSheet("font-size: 13px;")
+        self.preview_content.setStyleSheet(f"font-size: {t.FONT_MD}px;")
         preview_inner.addWidget(self.preview_content)
 
         right_layout.addWidget(preview_content_frame)
@@ -235,6 +235,7 @@ class RequestFormView(QWidget):
             self.template_combo.addItem(t["name"], t["id"])
 
     def _on_template_change(self):
+        t = theme_manager.current()
         self.param_widgets.clear()
         self.cooldown_warning.setVisible(False)
         while self.params_inner.count():
@@ -249,7 +250,7 @@ class RequestFormView(QWidget):
             self.preview_content.setText(
                 "Selecione um template e preencha\nos parâmetros para visualizar\na mensagem completa."
             )
-            self.preview_content.setStyleSheet("font-size: 13px;")
+            self.preview_content.setStyleSheet(f"font-size: {t.FONT_MD}px;")
             return
 
         template_id = self.template_combo.currentData()
@@ -266,7 +267,7 @@ class RequestFormView(QWidget):
         for i in range(param_count):
             order = i + 1
             label = QLabel(f"Parâmetro {order}")
-            label.setStyleSheet("font-size: 12px; padding-top: 6px;")
+            label.setStyleSheet(f"font-size: {t.FONT_SM}px; padding-top: 6px;")
             self.params_inner.addWidget(label)
 
             edit = QLineEdit()
@@ -278,6 +279,7 @@ class RequestFormView(QWidget):
         self._update_preview()
 
     def _update_preview(self):
+        t = theme_manager.current()
         if not self.selected_template:
             return
 
@@ -291,7 +293,7 @@ class RequestFormView(QWidget):
             preview = preview.replace(placeholder, display, 1)
 
         self.preview_content.setText(preview)
-        self.preview_content.setStyleSheet("font-size: 13px;")
+        self.preview_content.setStyleSheet(f"font-size: {t.FONT_MD}px;")
 
     def _send(self):
         if not self.selected_template:

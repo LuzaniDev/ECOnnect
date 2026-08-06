@@ -24,7 +24,7 @@ class MetaCredentialsView(QWidget):
         container = QWidget()
         layout = QVBoxLayout(container)
         layout.setContentsMargins(28, 28, 28, 28)
-        layout.setSpacing(16)
+        layout.setSpacing(t.SPACING_MD)
 
         title = QLabel("Credenciais Meta")
         title.setStyleSheet(f"font-size: 22px; font-weight: 700; color: {t.text};")
@@ -35,22 +35,22 @@ class MetaCredentialsView(QWidget):
             "Você precisa do WABA ID, Phone Number ID e um Access Token válido."
         )
         desc.setWordWrap(True)
-        desc.setStyleSheet(f"font-size: 12px; color: {t.text_secondary}; padding-bottom: 8px;")
+        desc.setStyleSheet(f"font-size: {t.FONT_SM}px; color: {t.text_secondary}; padding-bottom: {t.SPACING_SM}px;")
         layout.addWidget(desc)
 
         card = QFrame()
         card.setStyleSheet(
-            f"QFrame {{ background-color: {t.surface}; border: 1px solid {t.border}; border-radius: 8px; }}"
+            f"QFrame {{ background-color: {t.surface}; border: 1px solid {t.border}; border-radius: {t.RADIUS_MD}px; }}"
         )
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(24, 24, 24, 24)
+        card_layout.setContentsMargins(t.SPACING_LG, t.SPACING_LG, t.SPACING_LG, t.SPACING_LG)
         card_layout.setSpacing(14)
 
         self.waba_input = QLineEdit()
         self.waba_input.setPlaceholderText("WhatsApp Business Account ID")
         self.waba_input.setStyleSheet(
-            f"background-color: {t.bg}; border: 1px solid {t.border}; border-radius: 6px; "
-            f"padding: 10px 14px; font-size: 13px; color: {t.text}; min-height: 18px;"
+            f"background-color: {t.bg}; border: 1px solid {t.border}; border-radius: {t.RADIUS_SM}px; "
+            f"padding: 10px 14px; font-size: {t.FONT_MD}px; color: {t.text}; min-height: 18px;"
         )
         card_layout.addWidget(QLabel("WABA ID"))
         card_layout.addWidget(self.waba_input)
@@ -58,8 +58,8 @@ class MetaCredentialsView(QWidget):
         self.phone_input = QLineEdit()
         self.phone_input.setPlaceholderText("ID do número de telefone")
         self.phone_input.setStyleSheet(
-            f"background-color: {t.bg}; border: 1px solid {t.border}; border-radius: 6px; "
-            f"padding: 10px 14px; font-size: 13px; color: {t.text}; min-height: 18px;"
+            f"background-color: {t.bg}; border: 1px solid {t.border}; border-radius: {t.RADIUS_SM}px; "
+            f"padding: 10px 14px; font-size: {t.FONT_MD}px; color: {t.text}; min-height: 18px;"
         )
         card_layout.addWidget(QLabel("Phone Number ID"))
         card_layout.addWidget(self.phone_input)
@@ -68,8 +68,8 @@ class MetaCredentialsView(QWidget):
         self.token_input.setPlaceholderText("Access Token permanente")
         self.token_input.setEchoMode(QLineEdit.Password)
         self.token_input.setStyleSheet(
-            f"background-color: {t.bg}; border: 1px solid {t.border}; border-radius: 6px; "
-            f"padding: 10px 14px; font-size: 13px; color: {t.text}; min-height: 18px;"
+            f"background-color: {t.bg}; border: 1px solid {t.border}; border-radius: {t.RADIUS_SM}px; "
+            f"padding: 10px 14px; font-size: {t.FONT_MD}px; color: {t.text}; min-height: 18px;"
         )
         card_layout.addWidget(QLabel("Access Token"))
         card_layout.addWidget(self.token_input)
@@ -79,7 +79,7 @@ class MetaCredentialsView(QWidget):
         self.status_label = QLabel()
         self.status_label.setVisible(False)
         self.status_label.setStyleSheet(
-            f"font-size: 12px; padding: 10px 14px; border-radius: 6px;"
+            f"font-size: {t.FONT_SM}px; padding: 10px 14px; border-radius: {t.RADIUS_SM}px;"
         )
         layout.addWidget(self.status_label)
 
@@ -182,5 +182,5 @@ class MetaCredentialsView(QWidget):
             "info": f"color: {t.info}; background-color: rgba({_hex_to_rgb(t.info)}, 0.1); border: 1px solid rgba({_hex_to_rgb(t.info)}, 0.3);",
         }
         self.status_label.setText(msg)
-        self.status_label.setStyleSheet(f"font-size: 12px; padding: 10px 14px; border-radius: 6px; {colors.get(kind, '')}")
+        self.status_label.setStyleSheet(f"font-size: {t.FONT_SM}px; padding: 10px 14px; border-radius: {t.RADIUS_SM}px; {colors.get(kind, '')}")
         self.status_label.setVisible(True)

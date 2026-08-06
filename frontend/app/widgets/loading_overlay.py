@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar,
     QGraphicsOpacityEffect, QApplication,
 )
+from frontend.app.core.theme import theme_manager
 
 
 class LoadingOverlay(QWidget):
@@ -11,6 +12,7 @@ class LoadingOverlay(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        t = theme_manager.current()
         self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
         self.setAttribute(Qt.WA_StyledBackground, True)
 
@@ -25,20 +27,20 @@ class LoadingOverlay(QWidget):
 
         container = QWidget()
         container.setFixedSize(400, 160)
-        container.setStyleSheet("""
-            QWidget {
+        container.setStyleSheet(f"""
+            QWidget {{
                 background: #1e1e2e;
                 border: 1px solid #3a3a4a;
-                border-radius: 12px;
-            }
+                border-radius: {t.RADIUS_LG}px;
+            }}
         """)
         cl = QVBoxLayout(container)
         cl.setAlignment(Qt.AlignCenter)
-        cl.setSpacing(16)
+        cl.setSpacing(t.SPACING_MD)
 
         self.lbl_title = QLabel("Processando boletos...")
         self.lbl_title.setAlignment(Qt.AlignCenter)
-        self.lbl_title.setStyleSheet("font-size: 16px; font-weight: 600; color: #ffffff; background: transparent; border: none;")
+        self.lbl_title.setStyleSheet(f"font-size: {t.FONT_LG}px; font-weight: 600; color: #ffffff; background: transparent; border: none;")
         cl.addWidget(self.lbl_title)
 
         self.progress = QProgressBar()
@@ -46,26 +48,26 @@ class LoadingOverlay(QWidget):
         self.progress.setFixedWidth(320)
         self.progress.setFixedHeight(24)
         self.progress.setTextVisible(True)
-        self.progress.setStyleSheet("""
-            QProgressBar {
+        self.progress.setStyleSheet(f"""
+            QProgressBar {{
                 background: #2a2a3a;
                 border: 1px solid #3a3a4a;
                 border-radius: 4px;
                 text-align: center;
-                font-size: 11px;
+                font-size: {t.FONT_XS}px;
                 color: #a0a0b0;
-            }
-            QProgressBar::chunk {
+            }}
+            QProgressBar::chunk {{
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                     stop:0 #4facfe, stop:1 #00f2fe);
                 border-radius: 3px;
-            }
+            }}
         """)
         cl.addWidget(self.progress)
 
         self.lbl_status = QLabel("")
         self.lbl_status.setAlignment(Qt.AlignCenter)
-        self.lbl_status.setStyleSheet("font-size: 12px; color: #a0a0b0; background: transparent; border: none;")
+        self.lbl_status.setStyleSheet(f"font-size: {t.FONT_SM}px; color: #a0a0b0; background: transparent; border: none;")
         cl.addWidget(self.lbl_status)
 
         layout.addWidget(container)

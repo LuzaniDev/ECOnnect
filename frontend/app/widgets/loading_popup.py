@@ -6,10 +6,11 @@ from pathlib import Path
 
 
 class LoadingPopup(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, block_mouse=False):
         main = parent.window() if parent else parent
         super().__init__(main)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        if not block_mouse:
+            self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
 
@@ -31,7 +32,18 @@ class LoadingPopup(QWidget):
         self._logo1 = None
         self._logo2 = None
         self._hidden = True
+        self._show_progress = False
+        self._processados = 0
+        self._total = 0
         self._render_logos()
+
+    def show_progress(self, processados: int, total: int):
+        self._show_progress = True
+        self._processados = processados
+        self._total = total
+
+    def hide_progress(self):
+        self._show_progress = False
 
     def _render_logos(self):
         s = self._logo_size
@@ -137,5 +149,13 @@ class LoadingPopup(QWidget):
         tw = fm.horizontalAdvance(text)
         th = fm.height()
         painter.drawText(QRect(int((w - tw) / 2), int(cy + s / 2 + 30), tw, th), Qt.AlignLeft, text)
+
+        if self._show_progress:
+            font2 = QFont("Arial", 13, QFont.Weight.Normal)
+            painter.setFont(font2)
+            progress_text = f"Processados: {self._processados}/{self._total}"
+            fm2 = QFontMetrics(font2)
+            tw2 = fm2.horizontalAdvance(progress_text)
+            painter.drawText(QRect(int((w - tw2) / 2), int(cy + s / 2 + 58), tw2, th), Qt.AlignLeft, progress_text)
 
         painter.end()

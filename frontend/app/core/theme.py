@@ -102,6 +102,44 @@ class Theme:
     def sidebar_logout_hover_bg(self) -> str:
         return f"rgba({_hex_to_rgb(self.danger)},0.08)"
 
+    @property
+    def svg_icon(self) -> str:
+        if self.type == ThemeType.WHITE:
+            return "#0969da"
+        elif self.type == ThemeType.MATRIX:
+            return "#00ff41"
+        return "#c9d1d9"
+
+    # ── Design Tokens (class-level constants, not dataclass fields) ──────────
+    # Spacing scale (px)
+    SPACING_XS = 4
+    SPACING_SM = 8
+    SPACING_MD = 16
+    SPACING_LG = 24
+    SPACING_XL = 32
+
+    # Typography scale (px)
+    FONT_XS = 11
+    FONT_SM = 12
+    FONT_MD = 13
+    FONT_LG = 16
+    FONT_XL = 20
+    FONT_2XL = 26
+
+    # Border radius (px)
+    RADIUS_SM = 6
+    RADIUS_MD = 8
+    RADIUS_LG = 12
+
+    # Control heights (px)
+    CONTROL_H = 36
+    BUTTON_H = 36
+    INPUT_H = 36
+
+    # Page/container padding (px)
+    PAGE_PAD = 24
+    CARD_PAD = 16
+
 
 def _hex_to_rgb(hex_color: str) -> str:
     h = hex_color.lstrip("#")
@@ -284,12 +322,26 @@ def _build_palette(t: Theme) -> QPalette:
 
 
 def _build_app_qss(t: Theme) -> str:
+    s_xs = t.SPACING_XS
+    s_sm = t.SPACING_SM
+    s_md = t.SPACING_MD
+    s_lg = t.SPACING_LG
+    f_xs = t.FONT_XS
+    f_sm = t.FONT_SM
+    f_md = t.FONT_MD
+    f_lg = t.FONT_LG
+    f_xl = t.FONT_XL
+    r_sm = t.RADIUS_SM
+    r_md = t.RADIUS_MD
+    r_lg = t.RADIUS_LG
+    ctrl_h = t.CONTROL_H
     return f"""
 QMainWindow, QDialog {{
     background-color: {t.bg}; color: {t.text};
 }}
 QWidget {{
     background-color: {t.bg}; color: {t.text};
+    font-size: {f_md}px;
 }}
 QWidget#outer_container {{
     background-color: {t.bg}; border: 1px solid {t.border};
@@ -301,13 +353,13 @@ QLabel {{
     color: {t.text}; background: transparent;
 }}
 QLabel[heading="true"] {{
-    font-size: 20px; font-weight: bold; color: {t.text}; padding: 8px 0;
+    font-size: {f_xl}px; font-weight: bold; color: {t.text}; padding: {s_sm}px 0;
 }}
 QLabel[subheading="true"] {{
-    font-size: 13px; color: {t.text_secondary}; padding: 4px 0;
+    font-size: {f_md}px; color: {t.text_secondary}; padding: {s_xs}px 0;
 }}
 QLabel[muted="true"] {{
-    font-size: 11px; color: {t.text_secondary};
+    font-size: {f_xs}px; color: {t.text_secondary};
 }}
 QLabel[success="true"] {{
     color: {t.success}; font-weight: bold;
@@ -320,8 +372,9 @@ QLabel[warning="true"] {{
 }}
 QLineEdit, QTextEdit, QPlainTextEdit {{
     background-color: {t.surface}; color: {t.text};
-    border: 1px solid {t.border}; border-radius: 6px;
-    padding: 8px 12px; font-size: 13px;
+    border: 1px solid {t.border}; border-radius: {r_sm}px;
+    padding: 8px 12px; font-size: {f_md}px;
+    min-height: {ctrl_h - 16}px;
     selection-background-color: {t.selection}; selection-color: {t.selection_text};
 }}
 QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {{
@@ -332,27 +385,28 @@ QLineEdit:disabled, QTextEdit:disabled {{
 }}
 QComboBox {{
     background-color: {t.surface}; color: {t.text};
-    border: 1px solid {t.border}; border-radius: 6px;
-    padding: 7px 12px; font-size: 13px; min-width: 80px;
+    border: 1px solid {t.border}; border-radius: {r_sm}px;
+    padding: 7px 12px; font-size: {f_md}px; min-width: 80px;
+    min-height: {ctrl_h - 16}px;
 }}
 QComboBox:focus {{ border-color: {t.primary}; }}
 QComboBox::drop-down {{ border: none; width: 28px; }}
 QComboBox::down-arrow {{
-    image: none; border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid {t.text_secondary}; margin-right: 6px;
+    width: 6px; height: 6px; border-radius: 3px;
+    background: {t.text_secondary}; margin-right: 6px;
 }}
 QComboBox QAbstractItemView {{
-    background-color: {t.surface}; color: {t.text};
-    border: 1px solid {t.border}; border-radius: 6px;
+    background-color: {t.surface_elevated}; color: {t.text};
+    border: 1px solid {t.border}; border-radius: {r_sm}px;
     selection-background-color: {t.selection}; selection-color: {t.selection_text};
-    outline: none; padding: 4px;
+    outline: none; padding: {s_xs}px;
+    font-size: {f_md}px;
 }}
 QPushButton {{
     background-color: {t.surface}; color: {t.text};
-    border: 1px solid {t.border}; border-radius: 6px;
-    padding: 8px 20px; font-size: 13px; font-weight: 600;
-    min-height: 18px; outline: none;
+    border: 1px solid {t.border}; border-radius: {r_sm}px;
+    padding: 8px 20px; font-size: {f_md}px; font-weight: 600;
+    min-height: {ctrl_h - 16}px; outline: none;
 }}
 QPushButton:hover {{ background-color: {t.border}; }}
 QPushButton:pressed {{ background-color: {t.surface_elevated}; }}
@@ -393,10 +447,11 @@ QPushButton[ghost="true"]:hover {{
 }}
 QTableWidget {{
     background-color: {t.bg}; color: {t.text};
-    border: 1px solid {t.border}; border-radius: 8px;
+    border: 1px solid {t.border}; border-radius: {r_md}px;
     gridline-color: {t.border};
     selection-background-color: {t.selection}; selection-color: {t.selection_text};
-    font-size: 13px;
+    font-size: {f_md}px;
+    alternate-background-color: {t.surface};
 }}
 QTableWidget::item {{
     padding: 8px 12px; border-bottom: 1px solid {t.border};
@@ -411,31 +466,38 @@ QHeaderView::section {{
     background-color: {t.surface}; color: {t.text_secondary};
     padding: 10px 12px; border: none;
     border-bottom: 2px solid {t.primary};
-    font-weight: bold; font-size: 11px;
+    font-weight: bold; font-size: {f_xs}px;
+    text-transform: uppercase; letter-spacing: 0.4px;
 }}
 QScrollBar:vertical {{
-    background-color: {t.bg}; width: 6px; border: none;
+    background-color: transparent; width: 8px; border: none; margin: 0;
 }}
 QScrollBar::handle:vertical {{
-    background-color: {t.border}; border-radius: 3px; min-height: 24px;
+    background-color: {t.border}; border-radius: 4px; min-height: 32px; margin: 2px;
 }}
 QScrollBar::handle:vertical:hover {{
     background-color: {t.border_strong};
 }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
-    height: 0px;
+    height: 0px; background: none;
+}}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+    background: none;
 }}
 QScrollBar:horizontal {{
-    background-color: {t.bg}; height: 6px; border: none;
+    background-color: transparent; height: 8px; border: none; margin: 0;
 }}
 QScrollBar::handle:horizontal {{
-    background-color: {t.border}; border-radius: 3px; min-width: 24px;
+    background-color: {t.border}; border-radius: 4px; min-width: 32px; margin: 2px;
 }}
 QScrollBar::handle:horizontal:hover {{
     background-color: {t.border_strong};
 }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
-    width: 0px;
+    width: 0px; background: none;
+}}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+    background: none;
 }}
 QTabWidget::pane {{
     background-color: {t.bg}; border: none; padding: 0;
@@ -445,23 +507,23 @@ QTabWidget > QWidget {{
 }}
 QTabBar {{
     qproperty-drawBase: false;
-    background: {t.surface};
+    background: transparent;
 }}
 QTabBar::tab {{
     background: transparent; color: {t.text_secondary}; border: none;
-    padding: 11px 24px; font-size: 13px; font-weight: 500;
-    margin-right: 2px;
+    padding: 10px 20px; font-size: {f_md}px; font-weight: 500;
+    margin-right: 2px; min-height: 18px;
 }}
 QTabBar::tab:selected {{
-    background: {t.bg}; color: {t.primary};
-    border-top-left-radius: 6px; border-top-right-radius: 6px;
+    color: {t.primary};
+    border-bottom: 2px solid {t.primary};
 }}
 QTabBar::tab:hover:!selected {{
-    background: {t.surface_elevated}; color: {t.text};
+    color: {t.text};
 }}
 QGroupBox {{
     background-color: {t.surface}; border: 1px solid {t.border};
-    border-radius: 8px; margin-top: 12px; padding: 16px;
+    border-radius: {r_md}px; margin-top: 12px; padding: {s_md}px;
     font-weight: bold; color: {t.text};
 }}
 QGroupBox::title {{
@@ -469,10 +531,10 @@ QGroupBox::title {{
     padding: 2px 12px; color: {t.text};
 }}
 QCheckBox {{
-    color: {t.text}; spacing: 6px;
+    color: {t.text}; spacing: 8px; font-size: {f_md}px;
 }}
 QCheckBox::indicator {{
-    width: 16px; height: 16px; border-radius: 4px;
+    width: 18px; height: 18px; border-radius: 4px;
     border: 2px solid {t.border}; background-color: {t.bg};
 }}
 QCheckBox::indicator:checked {{
@@ -482,12 +544,13 @@ QCheckBox::indicator:hover {{
     border-color: {t.border_strong};
 }}
 QRadioButton {{
-    color: {t.text}; font-size: 13px; spacing: 8px;
+    color: {t.text}; font-size: {f_md}px; spacing: 8px;
 }}
 QSpinBox, QDoubleSpinBox {{
     background-color: {t.surface}; color: {t.text};
-    border: 1px solid {t.border}; border-radius: 6px;
-    padding: 6px 10px; font-size: 13px;
+    border: 1px solid {t.border}; border-radius: {r_sm}px;
+    padding: 6px 10px; font-size: {f_md}px;
+    min-height: {ctrl_h - 16}px;
 }}
 QSpinBox:focus, QDoubleSpinBox:focus {{
     border-color: {t.primary};
@@ -495,24 +558,24 @@ QSpinBox:focus, QDoubleSpinBox:focus {{
 QSpinBox::up-button, QDoubleSpinBox::up-button {{
     subcontrol-origin: border; subcontrol-position: top right;
     width: 20px; border-left: 1px solid {t.border};
-    border-top-right-radius: 6px;
+    border-top-right-radius: {r_sm}px;
 }}
 QSpinBox::down-button, QDoubleSpinBox::down-button {{
     subcontrol-origin: border; subcontrol-position: bottom right;
     width: 20px; border-left: 1px solid {t.border};
-    border-bottom-right-radius: 6px;
+    border-bottom-right-radius: {r_sm}px;
 }}
 QFrame {{
     background-color: transparent;
 }}
 QFrame#card, QFrame#chartCard, QFrame#settingsCard {{
-    background-color: {t.surface}; border: 1px solid {t.border}; border-radius: 8px;
+    background-color: {t.surface}; border: 1px solid {t.border}; border-radius: {r_md}px;
 }}
 QFrame[elevated="true"] {{
-    background-color: {t.surface_elevated}; border: 1px solid {t.border}; border-radius: 8px;
+    background-color: {t.surface_elevated}; border: 1px solid {t.border}; border-radius: {r_md}px;
 }}
 QFrame[glass="true"] {{
-    background-color: {t.bg}; border: 1px solid {t.border}; border-radius: 8px;
+    background-color: {t.bg}; border: 1px solid {t.border}; border-radius: {r_md}px;
 }}
 QProgressBar {{
     background-color: {t.bg}; border: none; border-radius: 4px;
@@ -526,47 +589,47 @@ QSplitter::handle {{
 }}
 QStatusBar {{
     background-color: {t.bg}; color: {t.text_secondary};
-    border-top: 1px solid {t.border}; font-size: 11px;
+    border-top: 1px solid {t.border}; font-size: {f_xs}px;
 }}
 QToolTip {{
     background-color: {t.surface_elevated}; color: {t.text};
-    border: 1px solid {t.border}; border-radius: 6px;
-    padding: 6px 10px; font-size: 12px;
+    border: 1px solid {t.border}; border-radius: {r_sm}px;
+    padding: 8px 12px; font-size: {f_sm}px;
 }}
 QLabel#sectionTitle {{
-    font-size: 14px; font-weight: 700; color: {t.text}; background: transparent;
+    font-size: {f_lg}px; font-weight: 700; color: {t.text}; background: transparent;
 }}
 QLabel#sectionDesc {{
-    font-size: 12px; color: {t.text_secondary}; padding-bottom: 14px; background: transparent;
+    font-size: {f_sm}px; color: {t.text_secondary}; padding-bottom: 14px; background: transparent;
 }}
 QDialog {{ background-color: {t.bg}; color: {t.text}; }}
 QDialog QLabel {{ background: transparent; }}
 QFrame#formSection {{
     background-color: {t.surface}; border: 1px solid {t.border};
-    border-radius: 10px; padding: 20px;
+    border-radius: {r_md}px; padding: 20px;
 }}
 QFrame#previewPanel {{
     background-color: {t.bg}; border-left: 1px solid {t.border};
 }}
 QLabel#sectionLabel, QLabel#sectionLabel2 {{
-    font-size: 11px; color: {t.text_secondary};
+    font-size: {f_xs}px; color: {t.text_secondary};
     text-transform: uppercase; font-weight: 600; padding-bottom: 4px;
 }}
 QLabel#sectionHint {{
-    font-size: 11px; color: {t.text_muted}; padding-bottom: 8px;
+    font-size: {f_xs}px; color: {t.text_muted}; padding-bottom: 8px;
 }}
 QWidget#login_card {{
     background-color: {t.surface}; border: 1px solid {t.border};
-    border-radius: 16px; min-width: 380px; max-width: 400px;
+    border-radius: {r_lg}px; min-width: 380px; max-width: 400px;
 }}
 QWidget#login_card:hover {{
     border-color: {t.primary};
 }}
 QLabel#login_title {{
-    font-size: 26px; font-weight: 800; color: {t.text}; letter-spacing: -0.3px;
+    font-size: {t.FONT_2XL}px; font-weight: 800; color: {t.text}; letter-spacing: -0.3px;
 }}
 QLabel#login_subtitle {{
-    font-size: 12px; color: {t.text_secondary};
+    font-size: {f_sm}px; color: {t.text_secondary};
 }}
 QLabel#field_label {{
     font-size: 10px; color: {t.text_secondary}; font-weight: 600;
@@ -574,7 +637,7 @@ QLabel#field_label {{
 }}
 QPushButton#login_btn {{
     background-color: {t.primary}; color: {t.selection_text}; border: none;
-    border-radius: 6px; padding: 12px; font-size: 14px; font-weight: 700;
+    border-radius: {r_sm}px; padding: 12px; font-size: 14px; font-weight: 700;
     min-height: 20px;
 }}
 QPushButton#login_btn:hover {{
@@ -584,10 +647,10 @@ QPushButton#login_btn:disabled {{
     background-color: {t.surface}; color: {t.text_muted};
 }}
 QLabel#previewHeader {{
-    font-size: 14px; font-weight: 700; color: {t.text}; padding: 20px 24px 4px 24px;
+    font-size: {f_lg}px; font-weight: 700; color: {t.text}; padding: 20px 24px 4px 24px;
 }}
 QLabel#previewSub {{
-    font-size: 11px; color: {t.text_secondary}; padding: 0 24px 16px 24px;
+    font-size: {f_xs}px; color: {t.text_secondary}; padding: 0 24px 16px 24px;
     text-transform: uppercase;
 }}
 QFrame#logViewer {{
@@ -597,10 +660,10 @@ QFrame#logToolbar {{
     background-color: {t.surface}; border-bottom: 1px solid {t.border}; padding: 8px 16px;
 }}
 QLabel#logTitle {{
-    font-size: 14px; font-weight: 700; color: {t.text};
+    font-size: {f_lg}px; font-weight: 700; color: {t.text};
 }}
 QLabel#logCount {{
-    font-size: 11px; color: {t.text_secondary};
+    font-size: {f_xs}px; color: {t.text_secondary};
 }}
 QTextEdit#logOutput {{
     background-color: {t.bg}; color: {t.text}; border: none;
@@ -611,11 +674,22 @@ QLabel#title {{
     font-size: 18px; font-weight: 700; color: {t.text}; padding: 20px 24px 4px 24px;
 }}
 QLabel#phone_label {{
-    font-size: 13px; color: {t.text_secondary}; padding: 0 24px 16px 24px;
+    font-size: {f_md}px; color: {t.text_secondary}; padding: 0 24px 16px 24px;
 }}
 QDateTimeEdit {{
     background: {t.surface}; border: 1px solid {t.border};
-    border-radius: 4px; padding: 8px; color: {t.text}; font-size: 13px;
+    border-radius: {r_sm}px; padding: 8px; color: {t.text}; font-size: {f_md}px;
+    min-height: {ctrl_h - 16}px;
+}}
+QDateTimeEdit:focus {{
+    border-color: {t.primary};
+}}
+QDateTimeEdit::drop-down {{
+    border: none; width: 24px;
+}}
+QDateTimeEdit::down-arrow {{
+    width: 6px; height: 6px; border-radius: 3px;
+    background: {t.text_secondary}; margin-right: 6px;
 }}
 QDialogButtonBox QPushButton {{
     min-width: 80px;
@@ -624,28 +698,36 @@ QDialogButtonBox QPushButton {{
 
 
 def _build_sidebar_qss(t: Theme) -> str:
+    f_xs = t.FONT_XS
+    f_sm = t.FONT_SM
+    f_md = t.FONT_MD
+    f_lg = t.FONT_LG
+    r_sm = t.RADIUS_SM
     return f"""
 QWidget#sidebar {{
     background-color: {t.sidebar_bg}; border-right: 1px solid {t.sidebar_border};
-    min-width: 200px; max-width: 200px;
+    min-width: 220px; max-width: 220px;
 }}
 QWidget#sidebar QLabel#brand_name {{
-    font-size: 16px; font-weight: 800; color: {t.sidebar_brand_text};
+    font-size: {f_lg}px; font-weight: 800; color: {t.sidebar_brand_text};
+    letter-spacing: -0.2px;
 }}
 QWidget#sidebar QLabel#brand_sub {{
-    font-size: 9px; color: {t.text_muted};
+    font-size: 9px; color: {t.text_muted}; letter-spacing: 0.5px;
+    text-transform: uppercase;
 }}
 QWidget#sidebar QLabel#user_info {{
-    font-size: 12px; color: {t.text_muted}; padding: 12px 14px 2px 14px; margin: 0 8px;
+    font-size: {f_sm}px; color: {t.text_muted}; padding: 12px 14px 2px 14px; margin: 0 8px;
 }}
 QWidget#sidebar QLabel#user_role {{
     font-size: 9px; color: {t.sidebar_role_text}; padding: 0 14px 10px 14px; margin: 0 8px;
     border-bottom: 1px solid {t.border_strong}; text-transform: uppercase; font-weight: 600;
+    letter-spacing: 0.5px;
 }}
 QWidget#sidebar QPushButton {{
     background-color: transparent; color: {t.text_muted}; border: none;
-    border-radius: 6px; text-align: left; padding: 10px 12px 10px 36px;
-    font-size: 13px; font-weight: 500; margin: 5px 16px; min-height: 20px; outline: none;
+    border-radius: {r_sm}px; text-align: left; padding: 10px 12px 10px 36px;
+    font-size: {f_md}px; font-weight: 500; margin: 3px 12px; min-height: 20px; outline: none;
 }}
 QWidget#sidebar QPushButton:hover {{
     background-color: {t.sidebar_hover}; color: {t.text_secondary};
@@ -656,13 +738,13 @@ QWidget#sidebar QPushButton:checked {{
 }}
 QWidget#sidebar QPushButton#logout_btn {{
     color: {t.text_muted}; border-top: 1px solid {t.border};
-    border-radius: 6px; margin: 12px 16px 0 16px; padding: 12px 12px;
+    border-radius: {r_sm}px; margin: 12px 12px 0 12px; padding: 12px 12px;
 }}
 QWidget#sidebar QPushButton#logout_btn:hover {{
     color: {t.sidebar_logout_hover_text}; background-color: {t.sidebar_logout_hover_bg};
 }}
 QWidget#sidebar QLabel#nav_group {{
-    font-size: 10px; color: {t.text_muted}; padding: 24px 20px 14px 20px;
+    font-size: 10px; color: {t.text_muted}; padding: 20px 20px 10px 20px;
     text-transform: uppercase; font-weight: 700; letter-spacing: 0.8px;
 }}
 QWidget#sidebar QFrame#cat_separator {{

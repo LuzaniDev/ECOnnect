@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (
     QRadioButton, QDateTimeEdit, QFrame, QDialogButtonBox,
     QGroupBox, QSpinBox, QCheckBox, QTimeEdit,
 )
+from frontend.app.core.theme import theme_manager
 
 
 SCHEDULE_STYLE = ""
@@ -12,23 +13,25 @@ SCHEDULE_STYLE = ""
 class ScheduleDialog(QDialog):
     def __init__(self, parent, client_count: int, template_name: str):
         super().__init__(parent)
+        t = theme_manager.current()
+        self._spin_ss = f"background: transparent; border: 1px solid {t.border}; border-radius: 5px; padding: 4px 6px; color: {t.text}; font-size: {t.FONT_SM}px;"
         self.setWindowTitle("Agendar Envio")
         self.setMinimumSize(480, 520)
         self.setStyleSheet(SCHEDULE_STYLE)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(16)
+        layout.setContentsMargins(t.SPACING_LG, t.SPACING_LG, t.SPACING_LG, t.SPACING_LG)
+        layout.setSpacing(t.SPACING_MD)
 
         title = QLabel("Agendar Envio")
-        title.setStyleSheet("font-size: 20px; font-weight: 800;")
+        title.setStyleSheet(f"font-size: {t.FONT_XL}px; font-weight: 800;")
         layout.addWidget(title)
 
         info = QLabel(
             f"{client_count} cliente{'s' if client_count != 1 else ''} selecionado{'s' if client_count != 1 else ''} · "
             f"Template: {template_name or 'Nenhum'}"
         )
-        info.setStyleSheet("font-size: 12px; padding-bottom: 8px;")
+        info.setStyleSheet(f"font-size: {t.FONT_SM}px; padding-bottom: {t.SPACING_SM}px;")
         info.setWordWrap(True)
         layout.addWidget(info)
 
@@ -47,6 +50,7 @@ class ScheduleDialog(QDialog):
         self.dt_picker.setDisplayFormat("dd/MM/yyyy HH:mm")
         self.dt_picker.setEnabled(False)
         self.dt_picker.setMinimumDateTime(QDateTime.currentDateTime())
+        self.dt_picker.setStyleSheet(f"QDateTimeEdit {{ {self._spin_ss} }}")
         layout.addWidget(self.dt_picker)
 
         self.radio_agendar.toggled.connect(self.dt_picker.setEnabled)
@@ -55,7 +59,7 @@ class ScheduleDialog(QDialog):
         self.repeat_group = QGroupBox("Recorrência")
         self.repeat_group.setEnabled(False)
         repeat_layout = QVBoxLayout(self.repeat_group)
-        repeat_layout.setSpacing(8)
+        repeat_layout.setSpacing(t.SPACING_SM)
 
         self.repeat_none = QRadioButton("Não repetir")
         self.repeat_none.setChecked(True)
@@ -68,6 +72,7 @@ class ScheduleDialog(QDialog):
         self.repeat_hourly_spin.setMaximum(168)
         self.repeat_hourly_spin.setValue(1)
         self.repeat_hourly_spin.setEnabled(False)
+        self.repeat_hourly_spin.setStyleSheet(f"QSpinBox {{ {self._spin_ss} }}")
         hourly_row.addWidget(self.repeat_hourly)
         hourly_row.addWidget(self.repeat_hourly_spin)
         hourly_row.addWidget(QLabel("hora(s)"))
@@ -109,7 +114,7 @@ class ScheduleDialog(QDialog):
         venc_group = QGroupBox()
         venc_group.setEnabled(False)
         venc_layout = QVBoxLayout(venc_group)
-        venc_layout.setSpacing(8)
+        venc_layout.setSpacing(t.SPACING_SM)
 
         venc_antes_row = QHBoxLayout()
         self.radio_antes = QRadioButton("Dias ANTES do vencimento:")
@@ -119,6 +124,7 @@ class ScheduleDialog(QDialog):
         self.spin_antes.setMaximum(365)
         self.spin_antes.setValue(3)
         self.spin_antes.setMinimumWidth(60)
+        self.spin_antes.setStyleSheet(f"QSpinBox {{ {self._spin_ss} }}")
         venc_antes_row.addWidget(self.radio_antes)
         venc_antes_row.addWidget(self.spin_antes)
         venc_antes_row.addStretch()
@@ -138,6 +144,7 @@ class ScheduleDialog(QDialog):
         self.spin_depois.setValue(3)
         self.spin_depois.setMinimumWidth(60)
         self.spin_depois.setEnabled(False)
+        self.spin_depois.setStyleSheet(f"QSpinBox {{ {self._spin_ss} }}")
         venc_depois_row.addWidget(self.radio_depois)
         venc_depois_row.addWidget(self.spin_depois)
         venc_depois_row.addStretch()
@@ -153,6 +160,7 @@ class ScheduleDialog(QDialog):
         self.time_edit = QTimeEdit()
         self.time_edit.setDisplayFormat("HH:mm")
         self.time_edit.setTime(QTime(9, 0))
+        self.time_edit.setStyleSheet(f"QTimeEdit {{ {self._spin_ss} }}")
         time_row.addWidget(self.time_edit)
         time_row.addStretch()
         venc_layout.addLayout(time_row)

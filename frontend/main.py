@@ -57,6 +57,37 @@ _server_ready = threading.Event()
 _server_failed = threading.Event()
 
 
+def _router_already_included(app, _router):
+    # Suporta dois modos do FastAPI:
+    # 1) lazy (<>0.115): app.routes contem `_IncludedRouter` (path=None);
+    #    detecta por identidade de `original_router`.
+    # 2) eager: app.routes contem APIRoute com `path` ja com o prefixo;
+    #    detecta por prefixo.
+    prefix = getattr(_router, "prefix", "")
+    for rt in app.routes:
+        if getattr(rt, "original_router", None) is _router:
+            return "lazy"
+        p = getattr(rt, "path", None)
+        if p and prefix and str(p).startswith(prefix):
+            return "eager"
+    return None
+
+
+def _ensure_routers_registered(app):
+    # Garante registro determinístico dos routers criticos no MESMO objeto `app`
+    # que uvicorn vai servir, idempotente e agnóstica de versao do FastAPI
+    # (lazy `_IncludedRouter` OU eager flatten) para nao duplicar.
+    from backend.app.routers import client_billing, billing_groups, company_config as company_config_router
+    for _router in (client_billing.router, billing_groups.router, company_config_router.router):
+        prefix = getattr(_router, "prefix", "")
+        how = _router_already_included(app, _router)
+        if how:
+            logger.info(f"[ROUTER] Router '{prefix}' ja registrado (modo={how})")
+        else:
+            logger.info(f"[ROUTER] Router '{prefix}' NAO achado - registrando no app servido")
+            app.include_router(_router)
+
+
 def start_server():
     t_start = time.time()
     try:
@@ -72,6 +103,9 @@ def start_server():
         _log_raw(f"[SERVER] Importando backend.app.main...")
         import backend.app.main
         _log_raw(f"[SERVER] backend.app.main importado com sucesso ({(time.time()-t_start):.2f}s)")
+
+        _ensure_routers_registered(backend.app.main.app)
+        _log_raw(f"[SERVER] Routers garantidos em backend.app.main.app")
 
         _log_raw(f"[SERVER] Chamando uvicorn.run()...")
         t_uv = time.time()
@@ -302,6 +336,14 @@ def main():
 
         _log_raw(f"[SERVER] Servidor pronto em {(time.time()-t_wait):.1f}s!")
         logger.info("[SERVER] Servidor backend pronto!")
+
+        try:
+            import httpx as _httpx
+            for _path in ("/api/client-billing/ping", "/api/billing-groups", "/api/company-config/01"):
+                _r = _httpx.get(f"http://127.0.0.1:{_ECONNECT_PORT}{_path}", timeout=5)
+                logger.info(f"[VERIFY] GET {_path} -> {_r.status_code}")
+        except Exception as _ve:
+            logger.warning(f"[VERIFY] Erro na auto-verificacao de rotas: {_ve}")
         app = _create_app_instance()
 
         from frontend.app.core.theme import apply_palette, theme_manager, _set_titlebar_theme

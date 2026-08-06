@@ -19,12 +19,12 @@ from frontend.app.core.theme import theme_manager
 
 def _card_qss():
     t = theme_manager.current()
-    return f"QFrame#card {{ background-color: {t.surface}; border: 1px solid {t.border}; border-radius: 8px; }}"
+    return f"QFrame#card {{ background-color: {t.surface}; border: 1px solid {t.border}; border-radius: {t.RADIUS_MD}px; }}"
 
 
 def _chart_card_qss():
     t = theme_manager.current()
-    return f"QFrame#chartCard {{ background-color: {t.surface}; border: 1px solid {t.border}; border-radius: 8px; }}"
+    return f"QFrame#chartCard {{ background-color: {t.surface}; border: 1px solid {t.border}; border-radius: {t.RADIUS_MD}px; }}"
 
 
 def _accent_colors():
@@ -49,25 +49,25 @@ class _MetricCard(QFrame):
         layout.setSpacing(0)
 
         bar = QFrame()
-        bar.setFixedHeight(4)
-        bar.setStyleSheet(f"background: {accent}; border-radius: 4px 4px 0 0;")
+        bar.setFixedHeight(t.SPACING_XS)
+        bar.setStyleSheet(f"background: {accent}; border-radius: {t.SPACING_XS}px {t.SPACING_XS}px 0 0;")
         layout.addWidget(bar)
 
         inner = QVBoxLayout()
-        inner.setContentsMargins(16, 12, 16, 12)
-        inner.setSpacing(4)
+        inner.setContentsMargins(t.CARD_PAD, t.SPACING_MD, t.CARD_PAD, t.SPACING_MD)
+        inner.setSpacing(t.SPACING_XS)
 
         t_lbl = QLabel(title)
-        t_lbl.setStyleSheet(f"font-size: 11px; color: {t.text_secondary}; font-weight: 600;")
+        t_lbl.setStyleSheet(f"font-size: {t.FONT_XS}px; color: {t.text_secondary}; font-weight: 600;")
         inner.addWidget(t_lbl)
 
         v = QLabel(str(value))
-        v.setStyleSheet(f"font-size: 26px; font-weight: 800; color: {accent};")
+        v.setStyleSheet(f"font-size: {t.FONT_2XL}px; font-weight: 800; color: {accent};")
         inner.addWidget(v)
 
         if subtitle:
             s = QLabel(subtitle)
-            s.setStyleSheet(f"font-size: 11px; color: {t.text_muted};")
+            s.setStyleSheet(f"font-size: {t.FONT_XS}px; color: {t.text_muted};")
             inner.addWidget(s)
 
         layout.addLayout(inner)
@@ -82,14 +82,14 @@ class _ChartCard(QFrame):
         self.setMinimumHeight(280)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 10, 12, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(t.SPACING_MD, t.SPACING_SM, t.SPACING_MD, t.SPACING_SM)
+        layout.setSpacing(t.SPACING_SM)
 
         header_row = QHBoxLayout()
-        header_row.setSpacing(8)
+        header_row.setSpacing(t.SPACING_SM)
 
         t_lbl = QLabel(title)
-        t_lbl.setStyleSheet(f"font-size: 11px; color: {t.text_secondary}; font-weight: 700; letter-spacing: 0.5px;")
+        t_lbl.setStyleSheet(f"font-size: {t.FONT_LG}px; color: {t.text_secondary}; font-weight: 700; letter-spacing: 0.5px;")
         header_row.addWidget(t_lbl)
 
         header_row.addStretch()
@@ -100,9 +100,9 @@ class _ChartCard(QFrame):
                 self.style_combo.addItem(s)
             self.style_combo.setStyleSheet(f"""
             QComboBox {{ background: {t.bg}; border: 1px solid {t.border};
-            border-radius: 3px; padding: 2px 6px; color: {t.text};
-            font-size: 10px; min-width: 80px; }}
-            QComboBox::drop-down {{ border: none; width: 16px; }}
+            border-radius: {t.RADIUS_SM}px; padding: {t.SPACING_XS}px {t.SPACING_SM}px; color: {t.text};
+            font-size: {t.FONT_XS}px; min-width: 80px; }}
+            QComboBox::drop-down {{ border: none; width: {t.SPACING_MD}px; }}
             QComboBox QAbstractItemView {{ background: {t.surface}; color: {t.text};
             border: 1px solid {t.border}; selection-background-color: {t.selection}; }}
             """)
@@ -121,8 +121,8 @@ class _ActivityEntry(QFrame):
         t = theme_manager.current()
         self.setStyleSheet(f"QFrame {{ background: transparent; border-bottom: 1px solid {t.border}; }}")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 6, 8, 6)
-        layout.setSpacing(8)
+        layout.setContentsMargins(t.SPACING_SM, t.SPACING_SM, t.SPACING_SM, t.SPACING_SM)
+        layout.setSpacing(t.SPACING_SM)
 
         dot = QLabel("●")
         dot.setStyleSheet(f"font-size: 8px; color: {t.accent_blue};")
@@ -130,7 +130,7 @@ class _ActivityEntry(QFrame):
 
         text = QLabel(f"<b>{username}</b> {action} {entity or ''}")
         text.setTextFormat(Qt.RichText)
-        text.setStyleSheet(f"font-size: 12px; color: {t.text};")
+        text.setStyleSheet(f"font-size: {t.FONT_SM}px; color: {t.text};")
         layout.addWidget(text, 1)
 
         if created_at:
@@ -142,7 +142,7 @@ class _ActivityEntry(QFrame):
         else:
             time_str = ""
         lbl = QLabel(time_str)
-        lbl.setStyleSheet(f"font-size: 11px; color: {t.text_muted};")
+        lbl.setStyleSheet(f"font-size: {t.FONT_XS}px; color: {t.text_muted};")
         layout.addWidget(lbl)
 
 
@@ -152,15 +152,15 @@ class _RunEntry(QFrame):
         t = theme_manager.current()
         self.setStyleSheet(f"QFrame {{ background: transparent; border-bottom: 1px solid {t.border}; }}")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 6, 8, 6)
-        layout.setSpacing(8)
+        layout.setContentsMargins(t.SPACING_SM, t.SPACING_SM, t.SPACING_SM, t.SPACING_SM)
+        layout.setSpacing(t.SPACING_SM)
 
         icon = QLabel("⚡")
-        icon.setStyleSheet(f"font-size: 12px; color: {t.warning};")
+        icon.setStyleSheet(f"font-size: {t.FONT_SM}px; color: {t.warning};")
         layout.addWidget(icon)
 
         n = QLabel(name or "Sem nome")
-        n.setStyleSheet(f"font-size: 12px; color: {t.text}; font-weight: 600;")
+        n.setStyleSheet(f"font-size: {t.FONT_SM}px; color: {t.text}; font-weight: 600;")
         layout.addWidget(n, 1)
 
         if last_run:
@@ -172,7 +172,7 @@ class _RunEntry(QFrame):
         else:
             time_str = ""
         lbl = QLabel(time_str)
-        lbl.setStyleSheet(f"font-size: 11px; color: {t.text_muted};")
+        lbl.setStyleSheet(f"font-size: {t.FONT_XS}px; color: {t.text_muted};")
         layout.addWidget(lbl)
 
 
@@ -187,17 +187,17 @@ class _PanelSection(QFrame):
         layout.setSpacing(0)
 
         hbar = QFrame()
-        hbar.setFixedHeight(3)
-        hbar.setStyleSheet(f"background: {t.accent_purple}; border-radius: 6px 6px 0 0;")
+        hbar.setFixedHeight(t.SPACING_XS)
+        hbar.setStyleSheet(f"background: {t.accent_purple}; border-radius: {t.RADIUS_SM}px {t.RADIUS_SM}px 0 0;")
         layout.addWidget(hbar)
 
         h = QLabel(title)
-        h.setStyleSheet(f"font-size: 12px; color: {t.text_secondary}; font-weight: 700; padding: 12px 14px 8px 14px;")
+        h.setStyleSheet(f"font-size: {t.FONT_LG}px; color: {t.text_secondary}; font-weight: 700; padding: {t.SPACING_MD}px {t.SPACING_MD}px {t.SPACING_SM}px {t.SPACING_MD}px;")
         layout.addWidget(h)
 
         self._content = QVBoxLayout()
-        self._content.setContentsMargins(8, 0, 8, 8)
-        self._content.setSpacing(2)
+        self._content.setContentsMargins(t.SPACING_SM, 0, t.SPACING_SM, t.SPACING_SM)
+        self._content.setSpacing(t.SPACING_XS)
         layout.addLayout(self._content)
         layout.addStretch()
 
@@ -231,22 +231,22 @@ class DashboardView(QWidget):
 
         container = QWidget()
         self._layout = QVBoxLayout(container)
-        self._layout.setContentsMargins(24, 24, 24, 24)
-        self._layout.setSpacing(16)
+        self._layout.setContentsMargins(t.PAGE_PAD, t.PAGE_PAD, t.PAGE_PAD, t.PAGE_PAD)
+        self._layout.setSpacing(t.SPACING_MD)
 
         header = QHBoxLayout()
-        header.setSpacing(12)
+        header.setSpacing(t.SPACING_MD)
 
         title = QLabel("Dashboard")
-        title.setStyleSheet(f"font-size: 22px; font-weight: 800; color: {t.text};")
+        title.setStyleSheet(f"font-size: {t.FONT_XL}px; font-weight: 800; color: {t.text};")
         header.addWidget(title)
 
         header.addStretch()
 
         self.chk_auto = QCheckBox("Auto-atualizar")
         self.chk_auto.setStyleSheet(
-            f"QCheckBox {{ color: {t.text_secondary}; font-size: 12px; spacing: 6px; }}"
-            f"QCheckBox::indicator {{ width: 16px; height: 16px; }}"
+            f"QCheckBox {{ color: {t.text_secondary}; font-size: {t.FONT_SM}px; spacing: {t.SPACING_SM}px; }}"
+            f"QCheckBox::indicator {{ width: {t.SPACING_MD}px; height: {t.SPACING_MD}px; }}"
         )
         self.chk_auto.stateChanged.connect(self._toggle_auto)
         header.addWidget(self.chk_auto)
@@ -255,8 +255,8 @@ class DashboardView(QWidget):
         self.btn_refresh.setCursor(Qt.PointingHandCursor)
         self.btn_refresh.setStyleSheet(
             f"QPushButton {{ background: {t.surface}; border: 1px solid {t.border}; "
-            f"border-radius: 6px; color: {t.text}; padding: 8px 16px; "
-            f"font-size: 12px; font-weight: 600; }}"
+            f"border-radius: {t.RADIUS_SM}px; color: {t.text}; padding: {t.SPACING_SM}px {t.SPACING_MD}px; "
+            f"font-size: {t.FONT_SM}px; font-weight: 600; }}"
             f"QPushButton:hover {{ background: {t.border}; }}"
         )
         self.btn_refresh.clicked.connect(self.refresh)
@@ -266,12 +266,12 @@ class DashboardView(QWidget):
 
         # ── Summary Cards ──────────────────────────────
         self._cards_grid = QGridLayout()
-        self._cards_grid.setSpacing(12)
+        self._cards_grid.setSpacing(t.SPACING_MD)
         self._layout.addLayout(self._cards_grid)
 
         # ── Charts Row 1 (Line/Area + Pie/Bar) ─────────
         row1 = QHBoxLayout()
-        row1.setSpacing(12)
+        row1.setSpacing(t.SPACING_MD)
         self._time_chart_view = QChartView()
         self._time_card = _ChartCard(
             "REQUESTS NOS ULTIMOS 14 DIAS", self._time_chart_view,
@@ -295,7 +295,7 @@ class DashboardView(QWidget):
 
         # ── Charts Row 2 (Template Bar + Weekly Comparison) ──
         row2 = QHBoxLayout()
-        row2.setSpacing(12)
+        row2.setSpacing(t.SPACING_MD)
         self._template_chart_view = QChartView()
         self._template_card = _ChartCard(
             "TEMPLATES MAIS USADOS", self._template_chart_view,
@@ -319,7 +319,7 @@ class DashboardView(QWidget):
 
         # ── Charts Row 3 (User bar + Integration pie) ──
         row3 = QHBoxLayout()
-        row3.setSpacing(12)
+        row3.setSpacing(t.SPACING_MD)
         self._user_chart_view = QChartView()
         self._user_card = _ChartCard(
             "REQUESTS POR USUARIO (TOP 5)", self._user_chart_view,
@@ -343,7 +343,7 @@ class DashboardView(QWidget):
 
         # ── Bottom Panels ──────────────────────────────
         bottom_row = QHBoxLayout()
-        bottom_row.setSpacing(12)
+        bottom_row.setSpacing(t.SPACING_MD)
 
         self._activity_panel = _PanelSection("ATIVIDADE RECENTE")
         bottom_row.addWidget(self._activity_panel, 1)
@@ -805,7 +805,7 @@ class DashboardView(QWidget):
         self._activity_panel.clear_widgets()
         if not activities:
             noop = QLabel("Nenhuma atividade recente.")
-            noop.setStyleSheet(f"font-size: 12px; color: {t.text_muted}; padding: 8px;")
+            noop.setStyleSheet(f"font-size: {t.FONT_SM}px; color: {t.text_muted}; padding: {t.SPACING_SM}px;")
             self._activity_panel.add_widget(noop)
             return
         for entry in activities:
@@ -823,7 +823,7 @@ class DashboardView(QWidget):
         self._runs_panel.clear_widgets()
         if not runs:
             noop = QLabel("Nenhuma execucao recente.")
-            noop.setStyleSheet(f"font-size: 12px; color: {t.text_muted}; padding: 8px;")
+            noop.setStyleSheet(f"font-size: {t.FONT_SM}px; color: {t.text_muted}; padding: {t.SPACING_SM}px;")
             self._runs_panel.add_widget(noop)
             return
         for entry in runs:

@@ -25,7 +25,7 @@ class MetaView(QWidget):
             QTabWidget::pane {{ background: {t.bg}; border: none; }}
             QTabBar::tab {{
                 background: transparent; color: {t.text_secondary}; border: none;
-                padding: 10px 24px; font-size: 13px; font-weight: 500;
+                padding: 10px {t.SPACING_LG}px; font-size: {t.FONT_MD}px; font-weight: 500;
                 border-bottom: 2px solid transparent;
             }}
             QTabBar::tab:selected {{ color: {t.accent_blue}; border-bottom: 2px solid {t.accent_blue}; }}

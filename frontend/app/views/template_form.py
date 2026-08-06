@@ -54,6 +54,7 @@ class TemplateFormView(QWidget):
         self._setup_ui()
 
     def _setup_ui(self):
+        t = theme_manager.current()
         splitter = QSplitter(Qt.Horizontal)
 
         left = QWidget()
@@ -63,7 +64,7 @@ class TemplateFormView(QWidget):
 
         container = QWidget()
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(32, 32, 32, 32)
+        layout.setContentsMargins(t.SPACING_XL, t.SPACING_XL, t.SPACING_XL, t.SPACING_XL)
         layout.setSpacing(20)
 
         self.title = QLabel("Novo Template")
@@ -183,7 +184,7 @@ class TemplateFormView(QWidget):
         self.param_count_spin.setMinimumHeight(44)
         self.param_count_spin.setMinimumWidth(140)
         self.param_count_spin.setStyleSheet(
-            "font-size: 22px; padding: 8px 16px; font-weight: 700;"
+            f"font-size: 22px; padding: {t.SPACING_SM}px {t.SPACING_MD}px; font-weight: 700;"
         )
         self.param_count_spin.valueChanged.connect(self._on_param_count_change)
         param_row.addWidget(self.param_count_spin)
@@ -210,7 +211,7 @@ class TemplateFormView(QWidget):
         layout.addWidget(desc_section)
 
         btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(16)
+        btn_layout.setSpacing(t.SPACING_MD)
 
         self.btn_save = QPushButton("Salvar Template")
         self.btn_save.setProperty("success", True)
@@ -236,15 +237,15 @@ class TemplateFormView(QWidget):
         right = QFrame()
         right.setObjectName("previewPanel")
         right.setStyleSheet(
-            """
-            QLabel#previewHeader {
-                font-size: 16px;
-                padding: 28px 28px 8px 28px;
-            }
-            QLabel#previewSub {
-                font-size: 11px;
+            f"""
+            QLabel#previewHeader {{
+                font-size: {t.FONT_LG}px;
+                padding: 28px 28px {t.SPACING_SM}px 28px;
+            }}
+            QLabel#previewSub {{
+                font-size: {t.FONT_XS}px;
                 padding: 0 28px 20px 28px;
-            }
+            }}
         """
         )
         right_layout = QVBoxLayout(right)
@@ -264,7 +265,6 @@ class TemplateFormView(QWidget):
         preview_scroll.setFrameShape(QFrame.NoFrame)
 
 
-        t = theme_manager.current()
         preview_content = QFrame()
         preview_content.setStyleSheet(
             f"""
@@ -273,14 +273,14 @@ class TemplateFormView(QWidget):
                 border: 1px solid {t.border};
                 border-radius: 14px;
                 margin: 12px 20px;
-                padding: 24px;
+                padding: {t.SPACING_LG}px;
             }}
             QLabel#categoryBadge {{
                 font-size: 10px;
                 color: {t.warning};
                 background: rgba({_hex_to_rgb(t.warning)}, 0.15);
-                border-radius: 4px;
-                padding: 4px 8px;
+                border-radius: {t.RADIUS_SM}px;
+                padding: {t.SPACING_XS}px {t.SPACING_SM}px;
             }}
         """
         )

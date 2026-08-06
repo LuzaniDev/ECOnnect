@@ -43,9 +43,9 @@ class RequestEditDialog(QDialog):
         self.setWindowTitle("Editar Requisição")
         self.setMinimumWidth(500)
 
-
+        t = theme_manager.current()
         layout = QVBoxLayout(self)
-        layout.setSpacing(16)
+        layout.setSpacing(t.SPACING_MD)
         form = QFormLayout()
         form.setSpacing(10)
 
@@ -58,7 +58,7 @@ class RequestEditDialog(QDialog):
             f"Tag: {request_data.get('tag') or '—'}  |  "
             f"Status: {STATUS_MAP.get(request_data.get('status', ''), request_data.get('status', ''))}"
         )
-        info.setStyleSheet("font-size: 12px;")
+        info.setStyleSheet(f"font-size: {t.FONT_SM}px;")
         info.setWordWrap(True)
         info_layout.addWidget(info)
         form.addRow(info_frame)
@@ -87,9 +87,10 @@ class RequestListView(QWidget):
         self._setup_ui()
 
     def _setup_ui(self):
+        t = theme_manager.current()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 28, 28, 28)
-        layout.setSpacing(16)
+        layout.setSpacing(t.SPACING_MD)
 
         header = QHBoxLayout()
         title = QLabel("Requisições")
@@ -98,7 +99,7 @@ class RequestListView(QWidget):
         header.addStretch()
 
         filter_label = QLabel("Filtrar:")
-        filter_label.setStyleSheet("font-size: 12px;")
+        filter_label.setStyleSheet(f"font-size: {t.FONT_SM}px;")
         header.addWidget(filter_label)
 
         self.filter_combo = QComboBox()

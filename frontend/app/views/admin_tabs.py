@@ -28,13 +28,14 @@ class AdminTabsView(QWidget):
         self._setup_ui()
 
     def _setup_ui(self):
+        t = theme_manager.current()
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 28, 28, 28)
-        layout.setSpacing(16)
+        layout.setContentsMargins(t.PAGE_PAD, t.PAGE_PAD, t.PAGE_PAD, t.PAGE_PAD)
+        layout.setSpacing(t.SPACING_MD)
 
         header = QHBoxLayout()
         title = QLabel("Gerenciar Abas — Permissões por Usuário")
-        title.setStyleSheet("font-size: 22px; font-weight: 800;")
+        title.setStyleSheet(f"font-size: {t.FONT_XL}px; font-weight: 800;")
         header.addWidget(title)
         header.addStretch()
 
@@ -50,7 +51,7 @@ class AdminTabsView(QWidget):
             "Administradores sempre veem todas as abas."
         )
         desc.setWordWrap(True)
-        desc.setStyleSheet("font-size: 12px; padding-bottom: 8px;")
+        desc.setStyleSheet(f"font-size: {t.FONT_SM}px; padding-bottom: {t.SPACING_SM}px;")
         layout.addWidget(desc)
 
         self.table = QTableWidget()
@@ -67,9 +68,8 @@ class AdminTabsView(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setSortingEnabled(True)
         self.table.verticalHeader().setDefaultSectionSize(40)
-        t = theme_manager.current()
         self.table.setStyleSheet(f"""
-            QTableWidget::item {{ padding: 6px; }}
+            QTableWidget::item {{ padding: {t.SPACING_XS}px; }}
             QTableWidget::item:selected {{ background-color: rgba({_hex_to_rgb(t.primary)},0.15); }}
         """)
         layout.addWidget(self.table, 1)
@@ -109,7 +109,6 @@ class AdminTabsView(QWidget):
             for col_idx, (tab_key, _) in enumerate(ALL_TAB_OPTIONS):
                 cb = QCheckBox()
                 cb.setChecked(tab_key in current_perms)
-                cb.setData(Qt.UserRole, tab_key)
                 cb_widget = QWidget()
                 cb_layout = QHBoxLayout(cb_widget)
                 cb_layout.setAlignment(Qt.AlignCenter)

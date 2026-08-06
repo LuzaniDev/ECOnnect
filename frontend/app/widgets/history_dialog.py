@@ -65,7 +65,7 @@ class HistoryDialog(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
 
         self.table.horizontalHeader().setStyleSheet(
-            "font-size: 12px;"
+            f"font-size: {t.FONT_SM}px;"
         )
 
         self.table.setRowCount(len(requests))
@@ -107,5 +107,5 @@ class HistoryDialog(QDialog):
         close_btn.setProperty("primary", True)
         close_btn.clicked.connect(self.accept)
         btn_layout.addWidget(close_btn)
-        btn_layout.setContentsMargins(16, 12, 16, 12)
+        btn_layout.setContentsMargins(t.SPACING_MD, 12, t.SPACING_MD, 12)
         layout.addLayout(btn_layout)

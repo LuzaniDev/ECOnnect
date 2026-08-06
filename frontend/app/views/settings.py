@@ -47,18 +47,19 @@ class UserSettingsView(QWidget):
 
         container = QWidget()
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(16)
-
         t = theme_manager.current()
+        layout.setContentsMargins(t.PAGE_PAD, t.PAGE_PAD, t.PAGE_PAD, t.PAGE_PAD)
+        layout.setSpacing(t.SPACING_MD)
+
         title = QLabel("Configuracoes")
-        title.setStyleSheet(f"font-size: 20px; font-weight: 700; color: {t.text};")
+        title.setStyleSheet(f"font-size: {t.FONT_XL}px; font-weight: 800; color: {t.text};")
         layout.addWidget(title)
 
         user_info = QFrame()
         user_info.setObjectName("card")
         user_layout = QHBoxLayout(user_info)
-        user_layout.setSpacing(14)
+        user_layout.setSpacing(t.SPACING_MD)
+        user_layout.setContentsMargins(t.CARD_PAD, t.CARD_PAD, t.CARD_PAD, t.CARD_PAD)
 
         avatar = QLabel()
         avatar.setFixedSize(40, 40)
@@ -85,19 +86,19 @@ class UserSettingsView(QWidget):
             QFrame#settingsCard {{
                 background-color: {t.surface};
                 border: 1px solid {t.border};
-                border-radius: 8px;
-                padding: 24px;
+                border-radius: {t.RADIUS_MD}px;
+                padding: {t.CARD_PAD}px;
             }}
             QLabel#sectionTitle {{
-                font-size: 14px;
+                font-size: {t.FONT_LG}px;
                 font-weight: 700;
                 color: {t.text};
                 padding-bottom: 2px;
             }}
             QLabel#sectionDesc {{
-                font-size: 12px;
+                font-size: {t.FONT_SM}px;
                 color: {t.text_secondary};
-                padding-bottom: 14px;
+                padding-bottom: {t.SPACING_MD}px;
             }}
         """
 
@@ -106,7 +107,7 @@ class UserSettingsView(QWidget):
         fb_card.setObjectName("settingsCard")
         fb_card.setStyleSheet(CARD_STYLE)
         fb_card_layout = QVBoxLayout(fb_card)
-        fb_card_layout.setSpacing(6)
+        fb_card_layout.setSpacing(t.SPACING_SM)
 
         fb_section = QLabel("Conexao Firebird")
         fb_section.setObjectName("sectionTitle")
@@ -127,7 +128,7 @@ class UserSettingsView(QWidget):
         fb_card_layout.addWidget(fb_divider)
 
         fb_form = QFormLayout()
-        fb_form.setSpacing(8)
+        fb_form.setSpacing(t.SPACING_SM)
 
         lbl_company = QLabel(f'Empresa: <b>{self.user.get("eco_empresa", "")}</b>')
         lbl_company.setTextFormat(Qt.RichText)
@@ -135,32 +136,32 @@ class UserSettingsView(QWidget):
 
         self.fb_database = QLineEdit()
         self.fb_database.setPlaceholderText("C:/ecosis/dados/ecodados.eco")
-        self.fb_database.setMinimumHeight(34)
+        self.fb_database.setMinimumHeight(t.INPUT_H)
         fb_form.addRow("Caminho do banco:", self.fb_database)
 
         self.fb_user = QLineEdit()
         self.fb_user.setPlaceholderText("SYSDBA")
-        self.fb_user.setMinimumHeight(34)
+        self.fb_user.setMinimumHeight(t.INPUT_H)
         fb_form.addRow("Usuario:", self.fb_user)
 
         self.fb_password = QLineEdit()
         self.fb_password.setPlaceholderText("masterkey")
         self.fb_password.setEchoMode(QLineEdit.Password)
-        self.fb_password.setMinimumHeight(34)
+        self.fb_password.setMinimumHeight(t.INPUT_H)
         fb_form.addRow("Senha:", self.fb_password)
 
         fb_card_layout.addLayout(fb_form)
 
-        fb_card_layout.addSpacing(6)
+        fb_card_layout.addSpacing(t.SPACING_SM)
         btn_row = QHBoxLayout()
-        btn_row.setSpacing(8)
+        btn_row.setSpacing(t.SPACING_SM)
 
         btn_test_fb = QPushButton("Testar Conexao")
         btn_test_fb.setCursor(Qt.PointingHandCursor)
         btn_test_fb.setStyleSheet(f"""
             QPushButton {{ background: {t.surface_elevated}; border: 1px solid {t.border};
-                border-radius: 6px; color: {t.text}; padding: 8px 18px;
-                font-size: 12px; font-weight: 600; }}
+                border-radius: {t.RADIUS_SM}px; color: {t.text}; padding: {t.SPACING_SM}px 18px;
+                font-size: {t.FONT_SM}px; font-weight: 600; }}
             QPushButton:hover {{ background: {t.border}; }}
         """)
         btn_test_fb.clicked.connect(self._test_fb_connection)
@@ -182,7 +183,7 @@ class UserSettingsView(QWidget):
         boleto_card.setObjectName("settingsCard")
         boleto_card.setStyleSheet(CARD_STYLE)
         boleto_card_layout = QVBoxLayout(boleto_card)
-        boleto_card_layout.setSpacing(6)
+        boleto_card_layout.setSpacing(t.SPACING_SM)
 
         boleto_section = QLabel("Diretorios de Boletos")
         boleto_section.setObjectName("sectionTitle")
@@ -202,7 +203,7 @@ class UserSettingsView(QWidget):
 
         self._boleto_dirs_label = QLabel("Carregando...")
         self._boleto_dirs_label.setWordWrap(True)
-        self._boleto_dirs_label.setStyleSheet(f"font-size: 12px; color: {t.text_secondary}; padding: 4px 0;")
+        self._boleto_dirs_label.setStyleSheet(f"font-size: {t.FONT_SM}px; color: {t.text_secondary}; padding: {t.SPACING_XS}px 0;")
         boleto_card_layout.addWidget(self._boleto_dirs_label)
 
         layout.addWidget(boleto_card)
@@ -212,7 +213,7 @@ class UserSettingsView(QWidget):
         tag_card.setObjectName("settingsCard")
         tag_card.setStyleSheet(CARD_STYLE)
         tag_card_layout = QVBoxLayout(tag_card)
-        tag_card_layout.setSpacing(6)
+        tag_card_layout.setSpacing(t.SPACING_SM)
 
         tag_section = QLabel("Intervalo entre disparos por Tag")
         tag_section.setObjectName("sectionTitle")
@@ -248,17 +249,17 @@ class UserSettingsView(QWidget):
             QTableWidget {{
                 background: transparent;
                 border: none;
-                font-size: 12px;
+                font-size: {t.FONT_SM}px;
                 color: {t.text};
             }}
             QTableWidget::item {{
-                padding: 2px 4px;
+                padding: 2px {t.SPACING_XS}px;
                 border-bottom: 1px solid {t.border};
             }}
             QHeaderView::section {{
                 background: transparent;
                 color: {t.text_secondary};
-                font-size: 10px;
+                font-size: {t.FONT_XS}px;
                 font-weight: 700;
                 border: none;
                 padding: 2px 0;
@@ -266,7 +267,7 @@ class UserSettingsView(QWidget):
         """)
         tag_card_layout.addWidget(self.tag_table)
 
-        tag_card_layout.addSpacing(6)
+        tag_card_layout.addSpacing(t.SPACING_SM)
         btn_save_tags = QPushButton("Salvar Intervalo das Tags")
         btn_save_tags.setProperty("accent", True)
         btn_save_tags.setCursor(Qt.PointingHandCursor)
@@ -333,7 +334,7 @@ class UserSettingsView(QWidget):
                 spin.setStyleSheet(f"""
                     QSpinBox {{ background: {t.bg}; border: 1px solid {t.border};
                         border-radius: 3px; padding: 0px 2px; color: {t.text};
-                        font-size: 11px; }}
+                        font-size: {t.FONT_XS}px; }}
                 """)
                 self.tag_table.setCellWidget(row, 2, spin)
                 self._tag_spins[tag] = spin
@@ -460,7 +461,7 @@ class UserSettingsView(QWidget):
         initial = self.user.get("username", "U")[0].upper()
         label.setText(initial)
         label.setStyleSheet(
-            f"font-size: 20px; font-weight: 800; color: {t.warning}; "
+            f"font-size: {t.FONT_XL}px; font-weight: 800; color: {t.warning}; "
             f"background-color: rgba({_hex_to_rgb(t.warning)}, 0.12); "
             f"border-radius: 20px;"
         )

@@ -20,22 +20,24 @@ from frontend.app.widgets.worker import run_in_thread
 from frontend.app.api import audit_api
 
 
-QCOMBO_LOGFILTER_STYLE = """
-QComboBox#logFilter {
-    font-size: 12px;
+def _logfilter_qss(t) -> str:
+    return f"""
+QComboBox#logFilter {{
+    font-size: {t.FONT_SM}px;
     min-width: 100px;
-}
+}}
 """
 
 
 class LogViewerWindow(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
+        t = theme_manager.current()
         self.setObjectName("logViewer")
         self.setWindowTitle("ECOnnect — Logs")
         self.setMinimumSize(900, 500)
         self.resize(1100, 600)
-        self.setStyleSheet(QCOMBO_LOGFILTER_STYLE)
+        self.setStyleSheet(_logfilter_qss(t))
         self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_DeleteOnClose, False)
 
@@ -77,6 +79,7 @@ class LogViewerWindow(QDialog):
         layout.addWidget(btn_bar)
 
     def _build_system_tab(self):
+        t = theme_manager.current()
         tab = QWidget()
         tab_layout = QVBoxLayout(tab)
         tab_layout.setContentsMargins(0, 0, 0, 0)
@@ -85,7 +88,7 @@ class LogViewerWindow(QDialog):
         toolbar = QFrame()
         toolbar.setObjectName("logToolbar")
         toolbar_layout = QHBoxLayout(toolbar)
-        toolbar_layout.setContentsMargins(16, 8, 16, 8)
+        toolbar_layout.setContentsMargins(t.SPACING_MD, t.SPACING_SM, t.SPACING_MD, t.SPACING_SM)
 
         title = QLabel("Logs do Sistema")
         title.setObjectName("logTitle")
@@ -98,7 +101,7 @@ class LogViewerWindow(QDialog):
         toolbar_layout.addStretch()
 
         filter_label = QLabel("Filtrar:")
-        filter_label.setStyleSheet("font-size: 12px;")
+        filter_label.setStyleSheet(f"font-size: {t.FONT_SM}px;")
         toolbar_layout.addWidget(filter_label)
 
         self.filter_combo = QComboBox()
@@ -114,7 +117,7 @@ class LogViewerWindow(QDialog):
 
         self.auto_scroll_check = QCheckBox("Auto-scroll")
         self.auto_scroll_check.setChecked(True)
-        self.auto_scroll_check.setStyleSheet("font-size: 12px;")
+        self.auto_scroll_check.setStyleSheet(f"font-size: {t.FONT_SM}px;")
         toolbar_layout.addWidget(self.auto_scroll_check)
 
         clear_btn = QPushButton("Limpar")
@@ -129,10 +132,10 @@ class LogViewerWindow(QDialog):
         self.output.setFont(QFont("Consolas", 10))
         self.output.setObjectName("logOutput")
         self.output.setStyleSheet(
-            "QTextEdit {"
-            "  border: none;"
-            "  padding: 12px 16px;"
-            "}"
+            f"QTextEdit {{"
+            f"  border: none;"
+            f"  padding: 12px {t.SPACING_MD}px;"
+            f"}}"
         )
         self.output.setLineWrapMode(QTextEdit.NoWrap)
         self.output.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
@@ -141,6 +144,7 @@ class LogViewerWindow(QDialog):
         self.tabs.addTab(tab, "Sistema")
 
     def _build_audit_tab(self):
+        t = theme_manager.current()
         tab = QWidget()
         tab_layout = QVBoxLayout(tab)
         tab_layout.setContentsMargins(0, 0, 0, 0)
@@ -149,7 +153,7 @@ class LogViewerWindow(QDialog):
         toolbar = QFrame()
         toolbar.setObjectName("logToolbar")
         toolbar_layout = QHBoxLayout(toolbar)
-        toolbar_layout.setContentsMargins(16, 8, 16, 8)
+        toolbar_layout.setContentsMargins(t.SPACING_MD, t.SPACING_SM, t.SPACING_MD, t.SPACING_SM)
 
         title = QLabel("Auditoria")
         title.setObjectName("logTitle")
@@ -173,10 +177,10 @@ class LogViewerWindow(QDialog):
         self.audit_output.setFont(QFont("Consolas", 10))
         self.audit_output.setObjectName("logOutput")
         self.audit_output.setStyleSheet(
-            "QTextEdit {"
-            "  border: none;"
-            "  padding: 12px 16px;"
-            "}"
+            f"QTextEdit {{"
+            f"  border: none;"
+            f"  padding: 12px {t.SPACING_MD}px;"
+            f"}}"
         )
         self.audit_output.setLineWrapMode(QTextEdit.NoWrap)
         self.audit_output.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)

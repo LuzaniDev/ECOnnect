@@ -5,14 +5,15 @@ from frontend.app.core.logger import logger
 from frontend.app.core.theme import theme_manager
 
 
-DIALOG_BASE_STYLE = """
-QPushButton {
+def _dialog_base_qss(t) -> str:
+    return f"""
+QPushButton {{
     border: none;
-    border-radius: 6px;
-    padding: 8px 24px;
+    border-radius: {t.RADIUS_SM}px;
+    padding: {t.SPACING_SM}px {t.SPACING_LG}px;
     min-width: 80px;
     font-weight: 600;
-}
+}}
 """
 
 
@@ -25,7 +26,7 @@ def show_error(parent, title: str, message: str):
     msg.setText(message)
     msg.setWindowFlags(msg.windowFlags() | Qt.WindowStaysOnTopHint)
     msg.setStyleSheet(
-        DIALOG_BASE_STYLE
+        _dialog_base_qss(t)
         + f"""
         QMessageBox {{ background-color: {t.bg}; color: {t.text}; }}
         QLabel {{ color: {t.text}; }}
@@ -52,7 +53,7 @@ def show_success(parent, title: str, message: str):
     msg.setWindowTitle(title)
     msg.setText(message)
     msg.setStyleSheet(
-        DIALOG_BASE_STYLE
+        _dialog_base_qss(t)
         + f"""
         QMessageBox {{ background-color: {t.bg}; color: {t.text}; }}
         QLabel {{ color: {t.text}; }}
@@ -83,11 +84,11 @@ class InputDialog(QDialog):
             }}
         """)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setContentsMargins(self._t.SPACING_LG, self._t.SPACING_LG, self._t.SPACING_LG, self._t.SPACING_LG)
         layout.setSpacing(12)
 
         lbl = QLabel(label)
-        lbl.setStyleSheet("font-size: 12px;")
+        lbl.setStyleSheet(f"font-size: {self._t.FONT_SM}px;")
         layout.addWidget(lbl)
 
         self.text_edit = QTextEdit()
@@ -113,7 +114,7 @@ def show_confirm(parent, title: str, message: str) -> bool:
     msg.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
     msg.setDefaultButton(QMessageBox.No)
     msg.setStyleSheet(
-        DIALOG_BASE_STYLE
+        _dialog_base_qss(t)
         + f"""
         QMessageBox {{ background-color: {t.bg}; color: {t.text}; }}
         QLabel {{ color: {t.text}; }}

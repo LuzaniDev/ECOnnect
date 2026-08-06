@@ -46,8 +46,8 @@ class Sidebar(QFrame):
         layout.setSpacing(0)
 
         header = QHBoxLayout()
-        header.setContentsMargins(12, 14, 12, 10)
-        header.setSpacing(8)
+        header.setContentsMargins(16, 18, 16, 14)
+        header.setSpacing(10)
 
         logo_label = QLabel()
         logo_path = os.path.join(
@@ -56,11 +56,11 @@ class Sidebar(QFrame):
         )
         if os.path.exists(logo_path):
             pixmap = QPixmap(logo_path)
-            logo_label.setPixmap(pixmap.scaled(28, 28, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-            logo_label.setFixedSize(28, 28)
+            logo_label.setPixmap(pixmap.scaled(32, 32, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            logo_label.setFixedSize(32, 32)
         else:
             logo_label.setText("EC")
-            logo_label.setStyleSheet("font-size: 16px; font-weight: 800;")
+            logo_label.setStyleSheet("font-size: 18px; font-weight: 800;")
         header.addWidget(logo_label)
 
         brand_wrapper = QVBoxLayout()
@@ -85,7 +85,7 @@ class Sidebar(QFrame):
         role_label.setObjectName("user_role")
         layout.addWidget(role_label)
 
-        layout.addSpacing(16)
+        layout.addSpacing(12)
 
         is_admin = role == "admin"
 
@@ -116,7 +116,7 @@ class Sidebar(QFrame):
                     sep.setObjectName("cat_separator")
                     sep.setFrameShape(QFrame.HLine)
                     layout.addWidget(sep)
-                    layout.addSpacing(10)
+                    layout.addSpacing(8)
                 current_group = group
                 if group:
                     group_label = QLabel(group)

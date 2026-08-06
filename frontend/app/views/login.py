@@ -61,8 +61,8 @@ class LoginView(QWidget):
         card = QFrame()
         card.setObjectName("login_card")
         card_layout = QVBoxLayout(card)
-        card_layout.setSpacing(14)
-        card_layout.setContentsMargins(36, 36, 36, 36)
+        card_layout.setSpacing(12)
+        card_layout.setContentsMargins(40, 40, 40, 40)
 
         logo_layout = QHBoxLayout()
         logo_layout.setAlignment(Qt.AlignCenter)
@@ -73,8 +73,8 @@ class LoginView(QWidget):
         )
         if os.path.exists(logo_path):
             pixmap = QPixmap(logo_path)
-            logo_label.setPixmap(pixmap.scaled(64, 64, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-            logo_label.setFixedSize(64, 64)
+            logo_label.setPixmap(pixmap.scaled(72, 72, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            logo_label.setFixedSize(72, 72)
         else:
             logo_label.setText("EC")
             logo_label.setStyleSheet("font-size: 42px; font-weight: 800;")
@@ -91,7 +91,7 @@ class LoginView(QWidget):
         subtitle.setAlignment(Qt.AlignCenter)
         card_layout.addWidget(subtitle)
 
-        card_layout.addSpacing(16)
+        card_layout.addSpacing(20)
 
         lbl_user = QLabel("Usuario ECO")
         lbl_user.setObjectName("field_label")
@@ -123,28 +123,21 @@ class LoginView(QWidget):
         card_layout.addWidget(lbl_tema)
 
         self.theme_combo = QComboBox()
-        t = theme_manager.current()
-        self.theme_combo.setStyleSheet(
-            f"QComboBox {{ background: {t.bg}; border: 1px solid {t.border}; "
-            f"border-radius: 4px; padding: 6px 10px; color: {t.text}; font-size: 12px; }}"
-            f"QComboBox::drop-down {{ border: none; }}"
-            f"QComboBox QAbstractItemView {{ background: {t.surface}; color: {t.text}; "
-            f"border: 1px solid {t.border}; }}"
-        )
-        self.theme_combo.addItem("🌙 Black (Escuro)", ThemeType.BLACK)
-        self.theme_combo.addItem("☀️ White (Claro)", ThemeType.WHITE)
-        self.theme_combo.addItem("💚 Matrix (Verde)", ThemeType.MATRIX)
+        self.theme_combo.addItem("Black (Escuro)", ThemeType.BLACK)
+        self.theme_combo.addItem("White (Claro)", ThemeType.WHITE)
+        self.theme_combo.addItem("Matrix (Verde)", ThemeType.MATRIX)
         idx = self.theme_combo.findData(theme_manager.current().type)
         if idx >= 0:
             self.theme_combo.setCurrentIndex(idx)
         self.theme_combo.currentIndexChanged.connect(self._on_theme_changed)
         card_layout.addWidget(self.theme_combo)
 
-        card_layout.addSpacing(12)
+        card_layout.addSpacing(16)
 
         self.btn_entrar = QPushButton("Entrar no ECOnnect")
         self.btn_entrar.setObjectName("login_btn")
         self.btn_entrar.setEnabled(False)
+        self.btn_entrar.setCursor(Qt.PointingHandCursor)
         self.btn_entrar.clicked.connect(self._on_entrar)
         card_layout.addWidget(self.btn_entrar)
 
@@ -187,15 +180,7 @@ class LoginView(QWidget):
     def _on_theme_changed(self, idx: int):
         theme_type = self.theme_combo.itemData(idx)
         theme_manager.set_theme(theme_type)
-        t = theme_manager.current()
         self.setStyleSheet(_login_qss())
-        self.theme_combo.setStyleSheet(
-            f"QComboBox {{ background: {t.bg}; border: 1px solid {t.border}; "
-            f"border-radius: 4px; padding: 6px 10px; color: {t.text}; font-size: 12px; }}"
-            f"QComboBox::drop-down {{ border: none; }}"
-            f"QComboBox QAbstractItemView {{ background: {t.surface}; color: {t.text}; "
-            f"border: 1px solid {t.border}; }}"
-        )
 
     def eventFilter(self, obj, event):
         if event.type() == QEvent.KeyPress and event.key() in (Qt.Key_Return, Qt.Key_Enter):

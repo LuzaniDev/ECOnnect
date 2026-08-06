@@ -34,7 +34,7 @@ class UserEditDialog(QDialog):
 
 
         layout = QVBoxLayout(self)
-        layout.setSpacing(16)
+        layout.setSpacing(self._t.SPACING_MD)
 
         # Header
         header = QFrame()
@@ -42,9 +42,9 @@ class UserEditDialog(QDialog):
 
         avatar = QLabel(user_data.get("username", "U")[0].upper())
         avatar.setStyleSheet(
-            f"font-size: 22px; font-weight: 800; color: {self._t.primary}; "
+            f"font-size: {self._t.FONT_XL}px; font-weight: 800; color: {self._t.primary}; "
             f"background-color: rgba({_hex_to_rgb(self._t.primary)}, 0.15); "
-            f"border-radius: 20px; padding: 6px 14px;"
+            f"border-radius: 20px; padding: {self._t.SPACING_XS}px {self._t.SPACING_MD}px;"
         )
         header_layout.addWidget(avatar)
 
@@ -59,7 +59,7 @@ class UserEditDialog(QDialog):
         layout.addWidget(header)
 
         form = QFormLayout()
-        form.setSpacing(10)
+        form.setSpacing(self._t.SPACING_SM)
         form.setContentsMargins(0, 0, 0, 0)
 
         self.email_input = QLineEdit(user_data.get("email", ""))
@@ -78,6 +78,7 @@ class UserEditDialog(QDialog):
         self.cooldown_spin.setRange(0, 720)
         self.cooldown_spin.setSuffix(" horas")
         self.cooldown_spin.setValue(user_data.get("cobranca_cooldown_hours", 48))
+        self.cooldown_spin.setStyleSheet(f"QSpinBox {{ background: transparent; border: 1px solid {self._t.border}; border-radius: 5px; padding: 4px 6px; color: {self._t.text}; font-size: {self._t.FONT_SM}px; }}")
         form.addRow("Intervalo entre disparos:", self.cooldown_spin)
 
         layout.addLayout(form)
@@ -104,13 +105,14 @@ class AdminUsersView(QWidget):
         self._setup_ui()
 
     def _setup_ui(self):
+        t = theme_manager.current()
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 28, 28, 28)
-        layout.setSpacing(16)
+        layout.setContentsMargins(t.PAGE_PAD, t.PAGE_PAD, t.PAGE_PAD, t.PAGE_PAD)
+        layout.setSpacing(t.SPACING_MD)
 
         header = QHBoxLayout()
         title = QLabel("Gerenciar Usuários")
-        title.setStyleSheet("font-size: 24px; font-weight: 700;")
+        title.setStyleSheet(f"font-size: {t.FONT_XL}px; font-weight: 800;")
         header.addWidget(title)
         header.addStretch()
 

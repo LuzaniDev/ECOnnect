@@ -45,8 +45,9 @@ class TemplateListView(QWidget):
         self._setup_ui()
 
     def _setup_ui(self):
+        t = theme_manager.current()
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 32, 32, 32)
+        layout.setContentsMargins(t.SPACING_XL, t.SPACING_XL, t.SPACING_XL, t.SPACING_XL)
         layout.setSpacing(20)
 
         header = QHBoxLayout()
@@ -56,7 +57,7 @@ class TemplateListView(QWidget):
         header.addStretch()
 
         filter_label = QLabel("Categoria:")
-        filter_label.setStyleSheet("font-size: 13px;")
+        filter_label.setStyleSheet(f"font-size: {t.FONT_MD}px;")
         header.addWidget(filter_label)
 
         self.category_filter = QComboBox()

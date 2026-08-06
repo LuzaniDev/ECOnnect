@@ -13,11 +13,11 @@ class ChatBubble(QFrame):
     def __init__(self, text: str, timestamp: str, direction: str, status: str = ""):
         super().__init__()
         self.setObjectName("chatBubble")
+        t = theme_manager.current()
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setContentsMargins(12, t.SPACING_SM, 12, t.SPACING_SM)
         layout.setSpacing(2)
 
-        t = theme_manager.current()
         is_out = direction == "outgoing"
         bg = t.primary if is_out else t.surface_elevated
         text_color = t.selection_text if is_out else t.text
@@ -26,13 +26,13 @@ class ChatBubble(QFrame):
         msg_label = QLabel(text)
         msg_label.setWordWrap(True)
         msg_label.setStyleSheet(
-            f"font-size: 13px; color: {text_color}; background: transparent;"
+            f"font-size: {t.FONT_MD}px; color: {text_color}; background: transparent;"
         )
         layout.addWidget(msg_label)
 
         meta_layout = QHBoxLayout()
         meta_layout.setContentsMargins(0, 0, 0, 0)
-        meta_layout.setSpacing(4)
+        meta_layout.setSpacing(t.SPACING_XS)
 
         time_label = QLabel(timestamp)
         time_label.setStyleSheet(f"font-size: 10px; color: {text_color}; opacity: 0.7; background: transparent;")
@@ -74,21 +74,22 @@ class ContactItem(QFrame):
         self.setObjectName("contactItem")
         self.setCursor(Qt.PointingHandCursor)
 
+        t = theme_manager.current()
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 10, 12, 10)
 
         avatar = QLabel("📞")
-        avatar.setStyleSheet("font-size: 20px; background: transparent;")
+        avatar.setStyleSheet(f"font-size: {t.FONT_XL}px; background: transparent;")
         layout.addWidget(avatar)
 
         info = QVBoxLayout()
         info.setSpacing(2)
         name_label = QLabel(phone)
-        name_label.setStyleSheet("font-size: 13px; font-weight: 600; background: transparent;")
+        name_label.setStyleSheet(f"font-size: {t.FONT_MD}px; font-weight: 600; background: transparent;")
         info.addWidget(name_label)
 
         preview = QLabel(last_msg[:40] + "..." if len(last_msg) > 40 else last_msg)
-        preview.setStyleSheet("font-size: 11px; color: gray; background: transparent;")
+        preview.setStyleSheet(f"font-size: {t.FONT_XS}px; color: gray; background: transparent;")
         info.addWidget(preview)
         layout.addLayout(info, 1)
 
@@ -96,7 +97,6 @@ class ContactItem(QFrame):
         time_label.setStyleSheet("font-size: 10px; color: gray; background: transparent;")
         layout.addWidget(time_label)
 
-        t = theme_manager.current()
         self.setStyleSheet(f"""
             QFrame#contactItem {{
                 background: transparent; border-bottom: 1px solid {t.border};
@@ -130,7 +130,7 @@ class ECOchatView(QWidget):
         t = theme_manager.current()
         left_header = QLabel("Conversas")
         left_header.setStyleSheet(
-            f"font-size: 14px; font-weight: 700; padding: 16px; "
+            f"font-size: 14px; font-weight: 700; padding: {t.SPACING_MD}px; "
             f"border-bottom: 1px solid {t.border};"
         )
         left_layout.addWidget(left_header)
@@ -152,7 +152,7 @@ class ECOchatView(QWidget):
 
         self.chat_header = QLabel("Selecione uma conversa")
         self.chat_header.setStyleSheet(
-            f"font-size: 14px; font-weight: 700; padding: 16px; "
+            f"font-size: 14px; font-weight: 700; padding: {t.SPACING_MD}px; "
             f"border-bottom: 1px solid {t.border};"
         )
         right_layout.addWidget(self.chat_header)
@@ -162,8 +162,8 @@ class ECOchatView(QWidget):
         scroll.setFrameShape(QFrame.NoFrame)
         self.chat_container = QWidget()
         self.chat_layout = QVBoxLayout(self.chat_container)
-        self.chat_layout.setContentsMargins(16, 16, 16, 16)
-        self.chat_layout.setSpacing(8)
+        self.chat_layout.setContentsMargins(t.SPACING_MD, t.SPACING_MD, t.SPACING_MD, t.SPACING_MD)
+        self.chat_layout.setSpacing(t.SPACING_SM)
         self.chat_layout.addStretch()
         scroll.setWidget(self.chat_container)
         right_layout.addWidget(scroll, 1)
@@ -171,13 +171,13 @@ class ECOchatView(QWidget):
         input_bar = QFrame()
         input_bar.setStyleSheet(f"border-top: 1px solid {t.border};")
         input_layout = QHBoxLayout(input_bar)
-        input_layout.setContentsMargins(12, 8, 12, 8)
+        input_layout.setContentsMargins(12, t.SPACING_SM, 12, t.SPACING_SM)
 
         self.phone_input = QLineEdit()
         self.phone_input.setPlaceholderText("Número do cliente para filtrar...")
         self.phone_input.setStyleSheet(
             f"background-color: {t.bg}; border: 1px solid {t.border}; "
-            f"border-radius: 6px; padding: 8px 12px; font-size: 12px; color: {t.text};"
+            f"border-radius: {t.RADIUS_SM}px; padding: {t.SPACING_SM}px 12px; font-size: {t.FONT_SM}px; color: {t.text};"
         )
         input_layout.addWidget(self.phone_input, 1)
 

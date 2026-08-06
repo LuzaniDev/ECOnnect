@@ -14,6 +14,39 @@ from ..models.client_billing import ClientBillingConfig, BillingTemplate
 from ..models.company_config import CompanyConfig
 from ..schemas.client_billing import ClientBillingConfigCreate, ClientBillingConfigUpdate
 
+def primeiros_vencimentos(fb_conn, empresa: str, codigos: list[str]) -> dict[str, date]:
+    """Retorna {codigo_cliente: menor vencimento pendente} para o lote de codigos.
+
+    Filtra as mesmas pendencias usadas em COBRANCA_SQL: parcelas a vencer ou
+    vencidas ainda em aberto, sem renegociacao.
+    """
+    out: dict[str, date] = {}
+    unicos = list(dict.fromkeys(str(c or "").strip() for c in codigos))
+    unicos = [c for c in unicos if c]
+    if not unicos:
+        return out
+    chunk = 300
+    for i in range(0, len(unicos), chunk):
+        parte = unicos[i:i + chunk]
+        placeholders = ", ".join("?" * len(parte))
+        sql = f"""
+            SELECT Par.Cliente, MIN(Par.Vencimento)
+              FROM TRecParcela Par
+             WHERE Par.Empresa = ?
+               AND Par.ValorPendente > 0
+               AND Par.Situacao <> 'A'
+               AND Par.IdRenegociacao IS NULL
+               AND Par.Cliente IN ({placeholders})
+             GROUP BY Par.Cliente
+        """
+        cursor = fb_conn.cursor()
+        cursor.execute(sql, [empresa] + parte)
+        for codigo, venc in cursor.fetchall():
+            if venc is not None:
+                out[str(codigo)] = venc if isinstance(venc, date) else date.fromisoformat(str(venc)[:10])
+    return out
+
+
 COBRANCA_SQL = """
 SELECT Par.Empresa,
        Emp.NomeFantasia,
@@ -45,7 +78,11 @@ SELECT Par.Empresa,
        ''                                                   AS NossoNumero,
        ''                                                   AS NumeroBoleto,
        Par.UltimoRecebimento,
-       Par.Situacao
+       Par.Situacao,
+       (SELECT FIRST 1 Bg.CODIGOBARRAS   FROM BOLETO_GERADO Bg WHERE Bg.IDPARCELA = Par.IDTRECPARCELA) AS CodigoBarras,
+       (SELECT FIRST 1 Bg.LINHADIGITAVEL FROM BOLETO_GERADO Bg WHERE Bg.IDPARCELA = Par.IDTRECPARCELA) AS LinhaDigitavel,
+       (SELECT FIRST 1 Bg.NUMEROBOLETO   FROM BOLETO_GERADO Bg WHERE Bg.IDPARCELA = Par.IDTRECPARCELA) AS NumeroBoleto,
+       (SELECT FIRST 1 Bg.NOSSONUMERO    FROM BOLETO_GERADO Bg WHERE Bg.IDPARCELA = Par.IDTRECPARCELA) AS NossoNumero
   FROM TRecParcela Par
  INNER JOIN TRecDocumento Doc
     ON Doc.Empresa   = Par.Empresa
@@ -157,15 +194,13 @@ PLACEHOLDER_MAP = {
     "bairro": 8,
     "cidade": 10,
     "regiao": 9,
-    "atraso": 15,
-    "dias_atraso": 15,
     "dias_carencia": 11,
     "juros_taxa": 22,
     "multa_taxa": 21,
     "tipo_juro": 23,
-    "nosso_numero": 27,
-    "numero_boleto": 28,
-    "num_boleto": 28,
+    "nosso_numero": 34,
+    "numero_boleto": 33,
+    "num_boleto": 33,
     "first_name": 3,
     "celular": 5,
 }
@@ -182,7 +217,67 @@ def _substitute_placeholders(template: str, row: tuple) -> str:
                 val = str(val)
             result = result.replace("{{" + placeholder + "}}", val)
             result = result.replace("{" + placeholder + "}", val)
+
+    def _cell(idx: int):
+        return row[idx] if idx < len(row) else None
+
+    venc = _cell(17)
+    ult_rec = _cell(29)
+    atraso = 0
+    if venc:
+        if isinstance(venc, datetime):
+            venc_d = venc.date()
+        elif isinstance(venc, date):
+            venc_d = venc
+        else:
+            venc_d = None
+        if venc_d:
+            if ult_rec and venc_d < _as_date(ult_rec):
+                atraso = (date.today() - _as_date(ult_rec)).days
+            else:
+                atraso = (date.today() - venc_d).days
+        atraso = max(atraso, 0)
+
+    pendente = float(_cell(20) or 0)
+    multa_taxa = float(_cell(21) or 0)
+    juros_taxa = float(_cell(22) or 0)
+    tipo_juro = str(_cell(23) or "")
+    dias_carencia = float(_cell(11) or 0)
+    valor_juros = 0.0
+    if atraso > dias_carencia and pendente and juros_taxa:
+        if tipo_juro.upper() == "S":
+            valor_juros = pendente * (juros_taxa / 100.0) * atraso
+        elif tipo_juro.upper() == "C":
+            valor_juros = pendente * (pow(1 + (juros_taxa / 100.0), atraso) - 1)
+    valor_multa = pendente * (multa_taxa / 100.0) if pendente else 0.0
+
+    bc = _cell(31)
+    ld = _cell(32)
+
+    special = {
+        "atraso": str(atraso),
+        "dias_atraso": str(atraso),
+        "valor_juros": f"{valor_juros:.2f}",
+        "valor_multa": f"{valor_multa:.2f}",
+        "codigo_barras": str(bc or ""),
+        "linha_digitavel": str(ld or ""),
+        "numero_boleto": str(_cell(33) or ""),
+        "num_boleto": str(_cell(33) or ""),
+        "nosso_numero": str(_cell(34) or ""),
+    }
+    for placeholder, val in special.items():
+        result = result.replace("{{" + placeholder + "}}", val)
+        result = result.replace("{" + placeholder + "}", val)
     return result
+
+
+def _as_date(raw) -> date:
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, date):
+        return raw
+    d = str(raw)[:10]
+    return date.fromisoformat(d)
 
 
 class ClientBillingService:
@@ -223,7 +318,9 @@ class ClientBillingService:
                 cur_cel = str(row[1] or "").strip() if row else ""
 
                 target = phone_field or "auto"
-                if target not in ("Fone", "FoneCelular"):
+                if target == "both":
+                    pass
+                elif target not in ("Fone", "FoneCelular"):
                     if not cur_fone and not cur_cel:
                         target = "both"
                     elif cur_cel and cur_fone and (client_phone == cur_cel or not cur_fone):

@@ -15,7 +15,7 @@ from ..schemas.client_billing import (
 )
 import logging
 from ..services.audit_service import log_action
-from ..services.client_billing_service import ClientBillingService
+from ..services.client_billing_service import ClientBillingService, primeiros_vencimentos
 
 logger = logging.getLogger("billing_groups")
 
@@ -58,6 +58,58 @@ def _build_group_response(g) -> dict:
     }
 
 
+async def _attach_pendencia_dates(responses: list[dict], db: AsyncSession):
+    """Preenche next_check_date vivo (vencimento da 1a pendencia + offset) nos
+    clientes de grupo que ainda nao tem data vinda do config."""
+    pendentes = []
+    for resp in responses:
+        for c in resp.get("clients", []):
+            if not c.get("next_check_date"):
+                pendentes.append((resp, c))
+    if not pendentes:
+        return
+    empresa = (responses[0] or {}).get("eco_empresa") or "01"
+    codigos = [c["client_code"] for _, c in pendentes]
+    try:
+        from ..models.company_config import CompanyConfig
+        from ..config import settings as backend_settings
+        result = await db.execute(
+            select(CompanyConfig).where(CompanyConfig.company_code == empresa)
+        )
+        cc = result.scalar_one_or_none()
+        if not cc:
+            cc = CompanyConfig(
+                company_code=empresa,
+                fb_database=backend_settings.FB_DATABASE,
+                fb_user=backend_settings.FB_USER,
+                fb_password=backend_settings.FB_PASSWORD,
+            )
+        import fdb
+        fb_conn = fdb.connect(
+            dsn=cc.fb_database.replace("/", "\\"),
+            user=cc.fb_user,
+            password=cc.fb_password,
+            charset="WIN1252",
+        )
+    except Exception:
+        fb_conn = None
+    if not fb_conn:
+        return
+    try:
+        pv_map = primeiros_vencimentos(fb_conn, empresa, codigos)
+    except Exception:
+        pv_map = {}
+    finally:
+        fb_conn.close()
+    from datetime import date, timedelta
+    for resp, c in pendentes:
+        pv = pv_map.get(str(c["client_code"]))
+        if not pv:
+            continue
+        offset = int(resp.get("offset_days") or 0)
+        c["next_check_date"] = str(pv + timedelta(days=offset))
+
+
 @router.get("", response_model=list[BillingGroupResponse])
 async def list_groups(
     status: str | None = None,
@@ -75,7 +127,9 @@ async def list_groups(
         query = query.where(BillingGroup.status == status)
     result = await db.execute(query)
     groups = result.scalars().all()
-    return [_build_group_response(g) for g in groups]
+    responses = [_build_group_response(g) for g in groups]
+    await _attach_pendencia_dates(responses, db)
+    return responses
 
 
 @router.get("/{group_id}", response_model=BillingGroupResponse)
@@ -93,7 +147,9 @@ async def get_group(
     g = result.scalar_one_or_none()
     if not g:
         raise HTTPException(status_code=404, detail="Grupo nao encontrado")
-    return _build_group_response(g)
+    response = _build_group_response(g)
+    await _attach_pendencia_dates([response], db)
+    return response
 
 
 @router.post("", response_model=BillingGroupResponse)
@@ -174,7 +230,9 @@ async def create_group(
     await log_action(db, current_user.id, current_user.username,
                      "create_billing_group", "billing_group", str(group.id),
                      {"name": group.name, "clients": len(data.clients)}, ip)
-    return _build_group_response(group)
+    response = _build_group_response(group)
+    await _attach_pendencia_dates([response], db)
+    return response
 
 
 @router.put("/{group_id}", response_model=BillingGroupResponse)
@@ -293,7 +351,9 @@ async def update_group(
     await log_action(db, current_user.id, current_user.username,
                      "update_billing_group", "billing_group", str(group_id),
                      {"fields": list(update_data.keys())}, ip)
-    return _build_group_response(g)
+    response = _build_group_response(g)
+    await _attach_pendencia_dates([response], db)
+    return response
 
 
 @router.delete("/{group_id}")

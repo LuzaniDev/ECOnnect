@@ -52,8 +52,8 @@ def list_tipos_cliente() -> list:
     return resp.json()
 
 
-def list_clientes(page: int = 0, nome: str = "", page_size: int = 100, tipo: str = "") -> dict:
-    params = {"page": page, "page_size": min(page_size, 500)}
+def list_clientes(page: int = 0, nome: str = "", page_size: int = 100, tipo: str = "", offset_days: int = 0) -> dict:
+    params = {"page": page, "page_size": min(page_size, 500), "offset_days": int(offset_days or 0)}
     if nome:
         params["nome"] = nome
     if tipo:

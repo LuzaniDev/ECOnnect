@@ -18,7 +18,7 @@ from ..schemas.client_billing import (
     BillingTemplateUpdate,
     BillingTemplateResponse,
 )
-from ..services.client_billing_service import ClientBillingService
+from ..services.client_billing_service import ClientBillingService, primeiros_vencimentos
 from ..services.audit_service import log_action
 
 router = APIRouter(prefix="/api/client-billing", tags=["client-billing"])
@@ -361,6 +361,7 @@ async def list_clientes(
     nome: str = Query(""),
     page_size: int = Query(100, ge=1, le=500),
     tipo: str = Query(""),
+    offset_days: int = Query(0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -398,12 +399,20 @@ async def list_clientes(
         cursor = fb_conn.cursor()
         cursor.execute(sql, (empresa,))
         rows = cursor.fetchall()
+        pv_map = primeiros_vencimentos(fb_conn, empresa, [str(r[1] or "") for r in rows])
         fb_conn.commit()
     except Exception:
         fb_conn.rollback()
         raise
     finally:
         fb_conn.close()
+
+    from datetime import date, timedelta
+
+    def _next_check(pv):
+        if not pv:
+            return None
+        return str(pv + timedelta(days=offset_days))
 
     return {
         "data": [
@@ -413,6 +422,8 @@ async def list_clientes(
                 "fone": str(r[3] or "").strip(),
                 "fone_fixo": str(r[4] or "").strip(),
                 "fone_celular": str(r[5] or "").strip(),
+                "primeiro_vencimento": str(pv_map.get(str(r[1] or ""), "") or ""),
+                "next_check_date": _next_check(pv_map.get(str(r[1] or ""))),
             }
             for r in rows
         ],

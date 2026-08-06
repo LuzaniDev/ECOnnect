@@ -2696,13 +2696,18 @@ QTabBar::tab:hover {{
                     "cidade": "Cidade",
                 }
                 for name, (col, val) in updates.items():
-                    db_col = db_col_map.get(name, name)
-                    set_clauses.append(f"{db_col} = ?")
-                    params.append(val)
+                    if name == "phone":
+                        set_clauses.append("Fone = ?")
+                        set_clauses.append("FoneCelular = ?")
+                        params.append(val)
+                        params.append(val)
+                    else:
+                        db_col = db_col_map.get(name, name)
+                        set_clauses.append(f"{db_col} = ?")
+                        params.append(val)
                 if set_clauses:
-                    params.append(empresa)
                     params.append(cod_cliente)
-                    sql = f"UPDATE TRecClienteGeral SET {', '.join(set_clauses)} WHERE Empresa = ? AND Codigo = ?"
+                    sql = f"UPDATE TRecClienteGeral SET {', '.join(set_clauses)} WHERE Codigo = ?"
                     fbc.executar(sql, tuple(params))
                 fbc.fechar()
 
@@ -4259,6 +4264,12 @@ QTabBar::tab:hover {{
                 codigos.append(cb.property("cod_tipo"))
         return ",".join(codigos)
 
+    def _ab_group_offset(self, group_id):
+        for g in self._ab_groups:
+            if g["id"] == group_id:
+                return int(g.get("offset_days", 0) or 0)
+        return 0
+
     def _ab_selector_filtrar(self, dlg, page=None, keep_page=False, group_id=None):
         if page is not None:
             dlg._page = page
@@ -4273,7 +4284,8 @@ QTabBar::tab:hover {{
 
         from frontend.app.api.client_billing_api import list_clientes
         def _do():
-            return list_clientes(page=dlg._page, nome=nome, page_size=page_size, tipo=tipo)
+            return list_clientes(page=dlg._page, nome=nome, page_size=page_size, tipo=tipo,
+                                 offset_days=self._ab_group_offset(group_id))
         def _on_result(data):
             rows = data.get("data", [])
             grouped_codes = set()
@@ -4434,8 +4446,9 @@ QTabBar::tab:hover {{
             all_rows = []
             page = 0
             page_size = 500
+            offset = self._ab_group_offset(group_id)
             while True:
-                data = list_clientes(page=page, nome="", page_size=page_size, tipo=tipo)
+                data = list_clientes(page=page, nome="", page_size=page_size, tipo=tipo, offset_days=offset)
                 rows = data.get("data", [])
                 if not rows:
                     break
@@ -4495,6 +4508,7 @@ QTabBar::tab:hover {{
                     "nome": name,
                     "fone": phone or str(row.get("fone", "") or "").strip(),
                     "phone_field": phone_field,
+                    "next_check_date": str(row.get("next_check_date", "") or "").strip() or None,
                 }
                 client_entry["config_id"] = None
                 client_entry["_new"] = group["status"] in ("registered", "error")
@@ -4740,7 +4754,7 @@ QTabBar::tab:hover {{
                     client_table.horizontalHeader().setSectionResizeMode(6, QHeaderView.Fixed)
                     client_table.horizontalHeader().resizeSection(6, 110)
                     client_table.verticalHeader().setVisible(False)
-                    client_table.verticalHeader().setDefaultSectionSize(34)
+                    client_table.verticalHeader().setDefaultSectionSize(44)
                     client_table.setSelectionMode(QTableWidget.NoSelection)
                     client_table.setFocusPolicy(Qt.NoFocus)
                     client_table.setMaximumHeight(360)
@@ -4783,12 +4797,30 @@ QTabBar::tab:hover {{
                         client_table.setItem(ri, 3, QTableWidgetItem(str(c.get("fone", "") or "").strip()))
 
                         next_date = c.get("next_check_date")
+                        date_item = QTableWidgetItem()
+                        date_item.setFlags(date_item.flags() & ~Qt.ItemIsEditable)
                         if next_date:
-                            date_item = QTableWidgetItem(str(next_date))
-                            date_item.setFlags(date_item.flags() & ~Qt.ItemIsEditable)
+                            try:
+                                nd = date.fromisoformat(str(next_date)[:10])
+                                atraso = (date.today() - nd).days
+                                if atraso > 0:
+                                    status_txt = f"Vencida ({atraso}d)"
+                                    status_color = t.danger
+                                elif atraso == 0:
+                                    status_txt = "Vence hoje"
+                                    status_color = t.warning
+                                else:
+                                    status_txt = f"A vencer ({-atraso}d)"
+                                    status_color = t.success
+                                date_item.setText(f"{nd.strftime('%d/%m/%Y')}\n{status_txt}")
+                                date_item.setForeground(QColor(status_color))
+                                date_item.setToolTip(
+                                    f"Próx. cobrança: {nd.strftime('%d/%m/%Y')} — {status_txt}"
+                                )
+                            except Exception:
+                                date_item.setText(str(next_date))
                         else:
-                            date_item = QTableWidgetItem("—")
-                            date_item.setFlags(date_item.flags() & ~Qt.ItemIsEditable)
+                            date_item.setText("—")
                         client_table.setItem(ri, 6, date_item)
 
                         ed_pix = self._svg_to_pixmap(SVG_EDIT, 12, t.svg_icon)
@@ -4964,7 +4996,10 @@ QTabBar::tab:hover {{
             if novo_nome:
                 client["nome"] = novo_nome
             if novo_fone:
+                fone_antigo = str(client.get("fone", "") or "").strip()
                 client["fone"] = novo_fone
+                if novo_fone != fone_antigo:
+                    client["phone_field"] = "both"
             group["_has_unsaved"] = True
             self._ab_update_groups_ui()
 

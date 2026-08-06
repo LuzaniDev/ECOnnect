@@ -37,10 +37,14 @@ Name: "desktopicon"; Description: "Criar atalho na &Area de Trabalho"; GroupDesc
 [Files]
 Source: "..\dist\ECOnnect\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\dist\ECOnnectWatcher.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\ECOnnectInicializador.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\ECOnnectConfigurador.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\tools\nssm.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\ECOnnect"; Filename: "{app}\ECOnnect.exe"; WorkingDir: "{app}"
+Name: "{group}\ECOnnect Inicializador"; Filename: "{app}\ECOnnectInicializador.exe"; WorkingDir: "{app}"
+Name: "{group}\ECOnnect Configurador"; Filename: "{app}\ECOnnectConfigurador.exe"; WorkingDir: "{app}"
 Name: "{commondesktop}\ECOnnect"; Filename: "{app}\ECOnnect.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]

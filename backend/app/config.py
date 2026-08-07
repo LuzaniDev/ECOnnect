@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     FB_USER: str
     FB_PASSWORD: str
 
+    TIMEZONE_OFFSET: int = -4
+
     MAX_BATCH_SIZE: int = 50
 
     @property

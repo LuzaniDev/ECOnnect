@@ -189,7 +189,7 @@ var
   Lines: TArrayOfString;
 begin
   EnvPath := ExpandConstant('{app}\.env');
-  SetArrayLength(Lines, 17);
+  SetArrayLength(Lines, 18);
   Lines[0] := '# === PostgreSQL (backend) ===';
   Lines[1] := 'DB_HOST=localhost';
   Lines[2] := 'DB_PORT=' + IntToStr(PostgresPort);
@@ -207,6 +207,7 @@ begin
   Lines[14] := '# FB_DATABASE=';
   Lines[15] := '# FB_USER=';
   Lines[16] := '# FB_PASSWORD=';
+  Lines[17] := 'TIMEZONE_OFFSET=-4';
   if SaveStringsToFile(EnvPath, Lines, False) then
     Log('.env salvo em: ' + EnvPath)
   else

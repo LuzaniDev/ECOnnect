@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 from ..models.client_billing import ClientBillingConfig, BillingTemplate
 from ..models.company_config import CompanyConfig
 from ..schemas.client_billing import ClientBillingConfigCreate, ClientBillingConfigUpdate
+from ..config import settings as _cbs_settings
 
 def primeiros_vencimentos(fb_conn, empresa: str, codigos: list[str]) -> dict[str, date]:
     """Retorna {codigo_cliente: menor vencimento pendente} para o lote de codigos.
@@ -131,6 +132,15 @@ def _log_cbs(msg: str, level: str = "INFO") -> None:
         pass
 
 
+def _now_local() -> datetime:
+    """Hora atual no fuso configurado (TIMEZONE_OFFSET, ex.: -4 = Cuiaba/Amazonas)."""
+    return datetime.utcnow() + timedelta(hours=_cbs_settings.TIMEZONE_OFFSET)
+
+
+def _today_local() -> date:
+    return _now_local().date()
+
+
 def _get_fb_connection(empresa: str, configs: list[CompanyConfig]):
     for c in configs:
         if c.company_code == empresa:
@@ -233,9 +243,9 @@ def _substitute_placeholders(template: str, row: tuple) -> str:
             venc_d = None
         if venc_d:
             if ult_rec and venc_d < _as_date(ult_rec):
-                atraso = (date.today() - _as_date(ult_rec)).days
+                atraso = (_today_local() - _as_date(ult_rec)).days
             else:
-                atraso = (date.today() - venc_d).days
+                atraso = (_today_local() - venc_d).days
         atraso = max(atraso, 0)
 
     pendente = float(_cell(20) or 0)
@@ -510,9 +520,8 @@ class ClientBillingService:
         return True
 
     async def check_due_configs(self):
-        today = date.today()
-        now = datetime.utcnow()
-        current_time = now.strftime("%H:%M")
+        today = _today_local()
+        current_time = _now_local().strftime("%H:%M")
 
         query = select(ClientBillingConfig).where(
             and_(
@@ -540,9 +549,8 @@ class ClientBillingService:
         await self.db.commit()
 
     async def check_single_config(self, config: ClientBillingConfig):
-        today = date.today()
-        now = datetime.utcnow()
-        current_time = now.strftime("%H:%M")
+        today = _today_local()
+        current_time = _now_local().strftime("%H:%M")
         empresa_configs_result = await self.db.execute(
             select(CompanyConfig)
         )
@@ -687,7 +695,7 @@ class ClientBillingService:
 
         await self._send_message(config, target_row)
         config.last_pendencia_vencimento = target_date
-        config.last_sent_at = datetime.utcnow()
+        config.last_sent_at = _now_local()
 
         next_pendencia_target = self._find_next_pendencia(rows, target_date)
         if next_pendencia_target:

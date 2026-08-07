@@ -203,6 +203,8 @@ async def create_group(
             status="pending",
             created_by=current_user.id,
         )
+    group.offset_days = data.offset_days
+    group.send_time = data.send_time
     db.add(group)
     await db.flush()
 
@@ -290,6 +292,11 @@ async def update_group(
         template_fields_updated = [f for f in TEMPLATE_FIELDS if f in update_data]
 
     g.updated_at = datetime.utcnow()
+
+    if "offset_days" in update_data:
+        g.offset_days = update_data["offset_days"]
+    if "send_time" in update_data:
+        g.send_time = update_data["send_time"]
 
     if template_fields_updated:
         for client in g.clients:

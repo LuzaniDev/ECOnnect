@@ -630,8 +630,6 @@ class ClientBillingService:
             return
 
         if config.send_time and current_time < config.send_time:
-            nc = today + timedelta(days=1)
-            config.next_check_date = nc
             return
 
         empresa = config.eco_empresa or "01"
@@ -683,7 +681,7 @@ class ClientBillingService:
 
         send_date = target_date + timedelta(days=config.offset_days)
 
-        if send_date != today:
+        if send_date > today:
             config.next_check_date = send_date
             return
 

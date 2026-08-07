@@ -117,6 +117,7 @@ class GroupClientResponse(BaseModel):
     client_name: str
     client_phone: str
     config_id: Optional[UUID] = None
+    next_check_date: Optional[date] = None
     created_at: datetime
 
     class Config:

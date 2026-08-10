@@ -493,3 +493,100 @@ async def get_client_pendencias(
         result_list.append(item)
 
     return {**client_info, "pendencias": result_list}
+
+
+@router.get("/scheduler-status")
+async def scheduler_status(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    from ..services.client_billing_service import _now_local, _today_local
+    from datetime import timedelta
+
+    now = _now_local()
+    today = _today_local()
+    current_time = now.strftime("%H:%M")
+
+    result = await db.execute(select(ClientBillingConfig))
+    all_configs = result.scalars().all()
+
+    active_configs = [c for c in all_configs if c.is_active]
+    inactive_configs = [c for c in all_configs if not c.is_active]
+
+    configs_info = []
+    for c in active_configs:
+        next_check = c.next_check_date
+        send_time = c.send_time or "09:00"
+        would_send = False
+        reason = ""
+
+        if next_check and next_check > today:
+            reason = f"next_check_date({next_check}) > today({today})"
+        elif current_time < send_time:
+            reason = f"current_time({current_time}) < send_time({send_time})"
+        else:
+            would_send = True
+            reason = "pronto para enviar"
+
+        configs_info.append({
+            "id": str(c.id),
+            "client_code": c.client_code,
+            "client_name": c.client_name,
+            "offset_days": c.offset_days,
+            "send_time": c.send_time,
+            "next_check_date": str(c.next_check_date) if c.next_check_date else None,
+            "last_sent_at": str(c.last_sent_at) if c.last_sent_at else None,
+            "last_pendencia_vencimento": str(c.last_pendencia_vencimento) if c.last_pendencia_vencimento else None,
+            "would_send_now": would_send,
+            "reason": reason,
+        })
+
+    return {
+        "now_local": str(now),
+        "today": str(today),
+        "current_time": current_time,
+        "timezone_offset": _cbs_settings.TIMEZONE_OFFSET,
+        "total_configs": len(all_configs),
+        "active_configs": len(active_configs),
+        "inactive_configs": len(inactive_configs),
+        "configs": configs_info,
+    }
+
+
+from ..config import settings as _cbs_settings
+
+
+@router.post("/reprocess")
+async def reprocess_all_configs(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    from ..services.client_billing_service import ClientBillingService, _now_local
+
+    result = await db.execute(
+        select(ClientBillingConfig).where(ClientBillingConfig.is_active == True)
+    )
+    configs = result.scalars().all()
+
+    svc = ClientBillingService(db)
+    reprocessed = 0
+    errors = []
+
+    for config in configs:
+        try:
+            has_pendencias, next_date = await svc.get_client_pendencia_info(
+                config.eco_empresa or "01", config.client_code, config.offset_days
+            )
+            config.next_check_date = next_date
+            config.is_active = has_pendencias
+            reprocessed += 1
+        except Exception as e:
+            errors.append(f"{config.client_code}: {e}")
+
+    await db.commit()
+
+    return {
+        "reprocessed": reprocessed,
+        "errors": errors,
+        "timestamp": str(_now_local()),
+    }

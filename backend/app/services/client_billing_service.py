@@ -522,6 +522,7 @@ class ClientBillingService:
     async def check_due_configs(self):
         today = _today_local()
         current_time = _now_local().strftime("%H:%M")
+        _log_cbs(f"check_due_configs: today={today}, current_time={current_time}, now_local={_now_local()}")
 
         query = select(ClientBillingConfig).where(
             and_(
@@ -531,6 +532,8 @@ class ClientBillingService:
         result = await self.db.execute(query)
         configs = result.scalars().all()
 
+        _log_cbs(f"check_due_configs: {len(configs)} configs ativos encontrados")
+
         if not configs:
             return
 
@@ -539,13 +542,25 @@ class ClientBillingService:
         )
         empresa_configs = empresa_configs_result.scalars().all()
 
+        processed = 0
+        skipped = 0
+        sent = 0
+        errors = 0
         for config in configs:
             try:
-                await self._process_config(config, empresa_configs, today, current_time)
+                result = await self._process_config(config, empresa_configs, today, current_time)
+                if result == "sent":
+                    sent += 1
+                elif result == "skipped":
+                    skipped += 1
+                processed += 1
             except Exception as e:
+                errors += 1
+                _log_cbs(f"check_due_configs: ERRO processando {config.client_code} ({config.client_name}): {e}", "ERROR")
                 import traceback
-                traceback.print_exc()
+                _log_cbs(f"check_due_configs: TRACEBACK: {traceback.format_exc()}", "ERROR")
 
+        _log_cbs(f"check_due_configs: ciclo concluido - processed={processed}, sent={sent}, skipped={skipped}, errors={errors}")
         await self.db.commit()
 
     async def check_single_config(self, config: ClientBillingConfig):
@@ -634,11 +649,15 @@ class ClientBillingService:
         today: date,
         current_time: str,
     ):
+        _log_cbs(f"_process_config: {config.client_code} ({config.client_name}) | next_check={config.next_check_date} send_time={config.send_time} offset={config.offset_days} last_venc={config.last_pendencia_vencimento}")
+
         if config.next_check_date and config.next_check_date > today:
-            return
+            _log_cbs(f"_process_config: {config.client_code} SKIP next_check_date({config.next_check_date}) > today({today})")
+            return "skipped"
 
         if config.send_time and current_time < config.send_time:
-            return
+            _log_cbs(f"_process_config: {config.client_code} SKIP current_time({current_time}) < send_time({config.send_time})")
+            return "skipped"
 
         empresa = config.eco_empresa or "01"
         fb_conn = _get_fb_connection(empresa, empresa_configs)
@@ -647,17 +666,20 @@ class ClientBillingService:
             cursor = fb_conn.cursor()
             cursor.execute(SIMPLE_COUNT_SQL, (empresa, config.client_code))
             count = cursor.fetchone()[0]
+            _log_cbs(f"_process_config: {config.client_code} firebird pendencias={count}")
             if count == 0:
                 config.is_active = False
                 config.next_check_date = None
+                _log_cbs(f"_process_config: {config.client_code} DESATIVADO (sem pendencias no Firebird)")
                 fb_conn.commit()
                 fb_conn.close()
-                return
+                return "skipped"
             cursor.execute(COBRANCA_SQL, (empresa, config.client_code))
             rows = cursor.fetchall()
             fb_conn.commit()
-        except Exception:
+        except Exception as e:
             fb_conn.rollback()
+            _log_cbs(f"_process_config: {config.client_code} ERRO Firebird: {e}", "ERROR")
             raise
         finally:
             fb_conn.close()
@@ -683,27 +705,36 @@ class ClientBillingService:
             break
 
         if target_date is None:
+            _log_cbs(f"_process_config: {config.client_code} target_date=None (todas parcelas ja processadas ou vencimento nulo)")
             config.last_pendencia_vencimento = None
             config.next_check_date = None
-            return
+            return "skipped"
 
         send_date = target_date + timedelta(days=config.offset_days)
+        _log_cbs(f"_process_config: {config.client_code} target_venc={target_date} offset={config.offset_days} send_date={send_date} today={today}")
 
         if send_date > today:
+            _log_cbs(f"_process_config: {config.client_code} SKIP send_date({send_date}) > today({today})")
             config.next_check_date = send_date
-            return
+            return "skipped"
 
+        _log_cbs(f"_process_config: {config.client_code} ENVIANDO! send_date={send_date} <= today={today}")
         await self._send_message(config, target_row)
         config.last_pendencia_vencimento = target_date
         config.last_sent_at = _now_local()
+        _log_cbs(f"_process_config: {config.client_code} ENVIO OK! last_sent_at={config.last_sent_at}")
 
         next_pendencia_target = self._find_next_pendencia(rows, target_date)
         if next_pendencia_target:
             next_send = next_pendencia_target + timedelta(days=config.offset_days)
             config.next_check_date = next_send
+            _log_cbs(f"_process_config: {config.client_code} proxima pendencia={next_pendencia_target} next_check={next_send}")
         else:
             config.is_active = False
             config.next_check_date = None
+            _log_cbs(f"_process_config: {config.client_code} SEM mais pendencias, desativando")
+
+        return "sent"
 
     def _find_next_pendencia(self, rows: list[tuple], last_venc: date) -> date | None:
         for row in rows:
@@ -722,12 +753,15 @@ class ClientBillingService:
 
     async def _send_message(self, config: ClientBillingConfig, row: tuple):
         tpl = await self._resolve_template_data(config)
+        _log_cbs(f"_send_message: {config.client_code} template_url={tpl['url']} method={tpl['method']}")
         body_template = tpl["body"] or ""
         processed_body = _substitute_placeholders(body_template, row)
+        _log_cbs(f"_send_message: {config.client_code} body_preview={processed_body[:200]}")
 
         try:
             payload = json.loads(processed_body)
         except (json.JSONDecodeError, ValueError, TypeError) as e:
+            _log_cbs(f"_send_message: {config.client_code} ERRO JSON: {e}", "ERROR")
             raise ValueError(f"JSON inválido no template body de '{config.client_name}': {e}")
 
         headers = {"Content-Type": "application/json"}
@@ -738,10 +772,12 @@ class ClientBillingService:
         headers["X-ACCESS-TOKEN"] = tpl["api_token"]
 
         async with httpx.AsyncClient(timeout=30) as client:
+            _log_cbs(f"_send_message: {config.client_code} POST para {tpl['url']}")
             response = await client.post(
                 tpl["url"],
                 json=payload,
                 headers=headers,
             )
+            _log_cbs(f"_send_message: {config.client_code} response status={response.status_code}")
             response.raise_for_status()
             return response.json()

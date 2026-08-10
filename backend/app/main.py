@@ -20,16 +20,20 @@ from .services.client_billing_service import ClientBillingService
 
 def _backend_log(msg: str, level: str = "INFO") -> None:
     ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
+    line = f"{ts} [{level}] backend: {msg}\n"
     try:
         if getattr(sys, "frozen", False):
             log_file = Path(sys.executable).parent / "econnect.log"
         else:
             log_file = Path(__file__).parent.parent.parent / "econnect.log"
         with open(str(log_file), "a", encoding="utf-8") as f:
-            f.write(f"{ts} [{level}] backend: {msg}\n")
+            f.write(line)
             f.flush()
-    except Exception:
-        pass
+    except Exception as e:
+        try:
+            print(f"[BACKEND_LOG_FALLBACK] {line.strip()} (write_err={e})")
+        except Exception:
+            pass
 
 
 _backend_log("=== modulo backend.app.main carregado ===")
@@ -482,11 +486,16 @@ async def _ensure_permissions():
 
 
 async def _scheduler_loop():
+    _backend_log("[Scheduler] === SCHEDULER INICIADO ===")
+    cycle = 0
     while True:
+        cycle += 1
+        _backend_log(f"[Scheduler] === Ciclo #{cycle} iniciado ===")
         try:
             async with async_session() as session:
                 service = IntegrationService(session)
                 due = await service.get_due()
+                _backend_log(f"[Scheduler] Integracoes: {len(due)} pendentes")
                 for config in due:
                     try:
                         await service.trigger(config.id)
@@ -501,7 +510,10 @@ async def _scheduler_loop():
                 await cb_service.check_due_configs()
         except Exception as e:
             _backend_log(f"[Scheduler] Erro no ciclo client_billing: {e}", "ERROR")
+            import traceback
+            _backend_log(f"[Scheduler] TRACEBACK: {traceback.format_exc()}", "ERROR")
 
+        _backend_log(f"[Scheduler] Ciclo #{cycle} finalizado, proximo em {SCHEDULER_INTERVAL}s")
         await asyncio.sleep(SCHEDULER_INTERVAL)
 
 

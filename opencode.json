@@ -1,0 +1,33 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "shadcn-ui": {
+      "type": "local",
+      "command": ["npx", "-y", "shadcn-ui-mcp-server"],
+      "enabled": true
+    },
+    "magic-mcp": {
+      "type": "local",
+      "command": ["npx", "-y", "@21st-dev/magic"],
+      "enabled": true
+    },
+    "frontend-design": {
+      "type": "local",
+      "command": ["npx", "-y", "@h4shed/skill-frontend-design"],
+      "enabled": true
+    },
+    "chrome-devtools": {
+      "type": "local",
+      "command": ["npx", "-y", "chrome-devtools-mcp"],
+      "enabled": true
+    },
+    "open-design": {
+      "type": "local",
+      "command": ["npx", "-y", "open-design-mcp"],
+      "enabled": true
+    }
+  },
+  "skills": {
+    "paths": [".opencode/skills"]
+  }
+}

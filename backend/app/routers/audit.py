@@ -21,9 +21,12 @@ async def list_logs(
         select(AuditLog)
         .options(selectinload(AuditLog.user))
         .order_by(AuditLog.created_at.desc())
-        .offset(offset)
-        .limit(limit)
     )
+    if current_user.eco_empresa:
+        query = query.join(User, AuditLog.user_id == User.id).where(
+            User.eco_empresa == current_user.eco_empresa
+        )
+    query = query.offset(offset).limit(limit)
     result = await db.execute(query)
     logs = result.scalars().all()
 

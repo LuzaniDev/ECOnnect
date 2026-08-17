@@ -231,23 +231,8 @@ def seed_admin_user(dsn: str, username: str = "admin", password: str | None = No
 
 
 def _fb_connect_timeout(dsn, user, password, timeout=10):
-    import threading, fdb
-    conn = [None]
-    exc = [None]
-    done = threading.Event()
-    def _do():
-        try:
-            conn[0] = fdb.connect(dsn=dsn, user=user, password=password, charset="WIN1252")
-        except Exception as e:
-            exc[0] = e
-        finally:
-            done.set()
-    threading.Thread(target=_do, daemon=True).start()
-    if not done.wait(timeout=timeout):
-        raise TimeoutError(f"Tempo limite excedido ({timeout}s) ao conectar ao Firebird")
-    if exc[0]:
-        raise exc[0]
-    return conn[0]
+    from .fb_utils import fb_connect_timeout
+    return fb_connect_timeout(dsn, user, password, timeout=timeout)
 
 
 def seed_firebird_autonomias(dsn: str, user: str, password: str, log_fn=print):

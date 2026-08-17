@@ -114,6 +114,36 @@ def test_group(group_id: str) -> dict:
     return resp.json()
 
 
+def update_group_type_sync(group_id: str, tipo_codes: list[str], auto_sync_enabled: bool = True) -> dict:
+    resp = client.put(
+        f"/api/billing-groups/{group_id}/type-sync",
+        {"source_tipo_codes": tipo_codes, "auto_sync_enabled": auto_sync_enabled},
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def exclude_group_client(group_id: str, client_code: str, client_name: str, client_phone: str = "") -> dict:
+    resp = client.post(
+        f"/api/billing-groups/{group_id}/exclude-client",
+        {"client_code": client_code, "client_name": client_name, "client_phone": client_phone},
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def list_excluded_clients(group_id: str) -> list:
+    resp = client.get(f"/api/billing-groups/{group_id}/excluded")
+    resp.raise_for_status()
+    return resp.json()
+
+
+def reinclude_excluded_client(group_id: str, client_code: str) -> dict:
+    resp = client.delete(f"/api/billing-groups/{group_id}/excluded/{client_code}")
+    resp.raise_for_status()
+    return resp.json()
+
+
 def list_billing_templates() -> list:
     resp = client.get("/api/client-billing/templates")
     resp.raise_for_status()

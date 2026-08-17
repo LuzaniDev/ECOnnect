@@ -185,11 +185,16 @@ def _ensure_env_file():
         _log_raw(f"[ENV] .env.example copiado para {env_exe}")
         text = env_exe.read_text(encoding="utf-8")
         jwt = uuid.uuid4().hex + uuid.uuid4().hex
+        db_password = uuid.uuid4().hex
         text = text.replace("JWT_SECRET=", f"JWT_SECRET={jwt}")
-        text = text.replace("DB_PASSWORD=", "DB_PASSWORD=postgres")
+        # DB_USER=postgres (superusuario local) e mantido por simplicidade de instalacao,
+        # mas a senha e gerada aleatoriamente por instalacao em vez do default
+        # "postgres" — o bootstrap do backend (_ensure_permissions/fallback em
+        # main.py) aplica essa senha ao usuario "postgres" real no primeiro start.
+        text = text.replace("DB_PASSWORD=", f"DB_PASSWORD={db_password}")
         text = text.replace("DB_USER=econnect", "DB_USER=postgres")
         env_exe.write_text(text, encoding="utf-8")
-        _log_raw(f"[ENV] JWT_SECRET gerado e DB_USER=postgres, DB_PASSWORD=postgres definidos")
+        _log_raw(f"[ENV] JWT_SECRET gerado, DB_USER=postgres e DB_PASSWORD aleatoria definidos")
         _log_raw(f"[ENV] .env criado de .env.example: {env_exe}")
     else:
         _log_raw(f"[ENV] .env.example NAO ENCONTRADO em MEIPASS!", "CRITICAL")
@@ -253,6 +258,28 @@ def _create_app_instance():
     return app
 
 
+_single_instance_mutex = None
+
+
+def _acquire_single_instance_lock() -> bool:
+    """Mutex nomeado do Windows: garante que so uma instancia do ECOnnect
+    rode por vez. Retorna False se outra instancia ja detem o mutex (nesse
+    caso, esta instancia deve abortar em vez de matar a outra por porta)."""
+    global _single_instance_mutex
+    try:
+        import ctypes
+        ERROR_ALREADY_EXISTS = 183
+        _single_instance_mutex = ctypes.windll.kernel32.CreateMutexW(
+            None, False, "Global\\ECOnnectSingleInstance"
+        )
+        if ctypes.windll.kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+            return False
+        return True
+    except Exception as e:
+        _log_raw(f"[SINGLE-INSTANCE] Erro ao criar mutex, seguindo sem trava: {e}", "WARNING")
+        return True
+
+
 def main():
     try:
         logger.info("=== ECOnnect iniciando ===")
@@ -264,6 +291,19 @@ def main():
         logger.info("CWD: %s", os.getcwd())
         logger.info("PORT: %s", _ECONNECT_PORT)
         logger.info("Python: %s", sys.version)
+
+        if not _acquire_single_instance_lock():
+            logger.warning("[SINGLE-INSTANCE] Outra instancia do ECOnnect ja esta rodando, abortando")
+            app = _create_app_instance()
+            msg = QMessageBox()
+            msg.setIcon(QMessageBox.Information)
+            msg.setWindowTitle("ECOnnect ja esta em execucao")
+            msg.setText("O ECOnnect ja esta aberto. Feche a instancia atual antes de abrir uma nova.")
+            msg.setWindowFlags(msg.windowFlags() | Qt.WindowStaysOnTopHint)
+            msg.raise_()
+            msg.activateWindow()
+            msg.exec()
+            sys.exit(0)
 
         _ensure_env_file()
 

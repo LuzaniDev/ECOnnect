@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
-from ..deps import get_current_user, require_admin
+from ..deps import require_admin
 from ..models.user import User
 from ..models.company_config import CompanyConfig
 from ..schemas.company_config import CompanyConfigUpdate, CompanyConfigResponse
@@ -25,8 +25,10 @@ def _build_response(config: CompanyConfig) -> dict:
 async def get_company_config(
     company_code: str,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
+    if current_user.eco_empresa and company_code != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
     result = await db.execute(
         select(CompanyConfig).where(CompanyConfig.company_code == company_code)
     )
@@ -43,6 +45,8 @@ async def update_company_config(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
+    if current_user.eco_empresa and company_code != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
     result = await db.execute(
         select(CompanyConfig).where(CompanyConfig.company_code == company_code)
     )

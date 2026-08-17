@@ -14,9 +14,9 @@ backend/.env
 *.log
 *.log.txt
 
-# Test files
+# Ad-hoc dev scripts (nao a suite de testes em backend/tests/)
 create_user.py
-test_*.py
+/test_*.py
 test_logo.html
 
 # Build outputs

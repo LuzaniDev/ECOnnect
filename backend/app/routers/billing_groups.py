@@ -8,10 +8,11 @@ from datetime import datetime
 from ..database import get_db, async_session
 from ..deps import get_current_user, require_admin
 from ..models.user import User
-from ..models.client_billing import BillingGroup, BillingGroupClient, ClientBillingConfig, BillingTemplate
+from ..models.client_billing import BillingGroup, BillingGroupClient, BillingGroupExcludedClient, BillingTemplate, ClientBillingConfig
 from ..schemas.client_billing import (
     BillingGroupCreate, BillingGroupUpdate, BillingGroupResponse,
     GroupClientCreate, GroupClientResponse,
+    GroupTypeSyncUpdate, ExcludeClientRequest, ExcludedClientResponse,
 )
 import logging
 from ..services.audit_service import log_action
@@ -51,6 +52,8 @@ def _build_group_response(g) -> dict:
         "offset_days": g.offset_days,
         "send_time": g.send_time,
         "status": g.status,
+        "source_tipo_codes": g.source_tipo_codes,
+        "auto_sync_enabled": g.auto_sync_enabled,
         "created_by": g.created_by,
         "created_at": g.created_at,
         "updated_at": g.updated_at,
@@ -147,6 +150,8 @@ async def get_group(
     g = result.scalar_one_or_none()
     if not g:
         raise HTTPException(status_code=404, detail="Grupo nao encontrado")
+    if current_user.eco_empresa and g.eco_empresa != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
     response = _build_group_response(g)
     await _attach_pendencia_dates([response], db)
     return response
@@ -408,6 +413,8 @@ async def register_group(
     g = result.scalar_one_or_none()
     if not g:
         raise HTTPException(status_code=404, detail="Grupo nao encontrado")
+    if current_user.eco_empresa and g.eco_empresa != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
     if not g.clients:
         raise HTTPException(status_code=400, detail="Grupo sem clientes")
 
@@ -420,36 +427,7 @@ async def register_group(
             skipped_count += 1
             continue
         try:
-            config = ClientBillingConfig(
-                client_code=client.client_code,
-                client_name=client.client_name,
-                client_phone=client.client_phone,
-                eco_empresa=g.eco_empresa,
-                billing_template_id=g.billing_template_id,
-                template_name=g.template_name,
-                template_method=g.template_method,
-                template_url=g.template_url,
-                template_headers=g.template_headers,
-                template_body=g.template_body,
-                template_tag=g.template_tag,
-                api_token=g.api_token,
-                flow_id=g.flow_id,
-                offset_days=g.offset_days,
-                send_time=g.send_time,
-                created_by=current_user.id,
-            )
-            try:
-                has_pendencias, next_date = await svc.get_client_pendencia_info(
-                    g.eco_empresa, client.client_code, g.offset_days
-                )
-                config.is_active = has_pendencias
-                config.next_check_date = next_date
-            except Exception as e:
-                logger.warning("Erro ao verificar pendências para %s: %s", client.client_name, e)
-            db.add(config)
-            await db.flush()
-            client.config_id = config.id
-            await db.flush()
+            await svc.create_config_for_group_client(g, client, current_user.id)
             success_count += 1
         except Exception as e:
             logger.warning("Erro ao criar config para %s: %s", client.client_name, e)
@@ -492,6 +470,8 @@ async def test_group(
     g = result.scalar_one_or_none()
     if not g:
         raise HTTPException(status_code=404, detail="Grupo nao encontrado")
+    if current_user.eco_empresa and g.eco_empresa != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
 
     service = ClientBillingService(db)
     tested = 0
@@ -512,3 +492,180 @@ async def test_group(
                      {"tested": tested, "errors": len(errors_list)}, ip)
 
     return {"tested": tested, "errors": errors_list}
+
+
+@router.put("/{group_id}/type-sync", response_model=BillingGroupResponse)
+async def update_group_type_sync(
+    group_id: UUID,
+    data: GroupTypeSyncUpdate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Vincula o grupo a um ou mais tipos de cliente (Firebird) e liga/desliga
+    a auto-adicao de novos clientes desse(s) tipo(s) (_group_sync_loop, a cada 5min)."""
+    query = (
+        select(BillingGroup)
+        .options(selectinload(BillingGroup.clients).selectinload(BillingGroupClient.config))
+        .where(BillingGroup.id == group_id)
+    )
+    result = await db.execute(query)
+    g = result.scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Grupo nao encontrado")
+    if current_user.eco_empresa and g.eco_empresa != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
+
+    g.source_tipo_codes = data.source_tipo_codes
+    g.auto_sync_enabled = data.auto_sync_enabled
+    g.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(g)
+
+    ip = request.client.host if request.client else None
+    await log_action(db, current_user.id, current_user.username,
+                     "update_billing_group_type_sync", "billing_group", str(group_id),
+                     {"source_tipo_codes": data.source_tipo_codes, "auto_sync_enabled": data.auto_sync_enabled}, ip)
+
+    response = _build_group_response(g)
+    await _attach_pendencia_dates([response], db)
+    return response
+
+
+@router.post("/{group_id}/exclude-client")
+async def exclude_client_from_group(
+    group_id: UUID,
+    data: ExcludeClientRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Remove um cliente do grupo e registra a exclusao (reversivel) — o
+    proximo ciclo de sync_groups_by_type nao vai readiciona-lo enquanto ele
+    estiver na lista de descartados."""
+    query = select(BillingGroup).where(BillingGroup.id == group_id)
+    result = await db.execute(query)
+    g = result.scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Grupo nao encontrado")
+    if current_user.eco_empresa and g.eco_empresa != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
+
+    client_result = await db.execute(
+        select(BillingGroupClient).where(
+            BillingGroupClient.group_id == group_id,
+            BillingGroupClient.client_code == data.client_code,
+        )
+    )
+    client = client_result.scalar_one_or_none()
+    if client:
+        if client.config_id:
+            config_result = await db.execute(
+                select(ClientBillingConfig).where(ClientBillingConfig.id == client.config_id)
+            )
+            config = config_result.scalar_one_or_none()
+            if config:
+                await db.delete(config)
+        await db.delete(client)
+
+    existing = await db.execute(
+        select(BillingGroupExcludedClient).where(
+            BillingGroupExcludedClient.group_id == group_id,
+            BillingGroupExcludedClient.client_code == data.client_code,
+        )
+    )
+    if not existing.scalar_one_or_none():
+        db.add(BillingGroupExcludedClient(
+            group_id=group_id,
+            client_code=data.client_code,
+            client_name=data.client_name,
+            client_phone=data.client_phone,
+            excluded_by=current_user.id,
+        ))
+
+    await db.commit()
+
+    ip = request.client.host if request.client else None
+    await log_action(db, current_user.id, current_user.username,
+                     "exclude_billing_group_client", "billing_group", str(group_id),
+                     {"client_code": data.client_code}, ip)
+
+    return {"detail": "Cliente descartado"}
+
+
+@router.get("/{group_id}/excluded", response_model=list[ExcludedClientResponse])
+async def list_excluded_clients(
+    group_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    query = select(BillingGroup).where(BillingGroup.id == group_id)
+    result = await db.execute(query)
+    g = result.scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Grupo nao encontrado")
+    if current_user.eco_empresa and g.eco_empresa != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
+
+    result = await db.execute(
+        select(BillingGroupExcludedClient)
+        .where(BillingGroupExcludedClient.group_id == group_id)
+        .order_by(BillingGroupExcludedClient.excluded_at.desc())
+    )
+    return result.scalars().all()
+
+
+@router.delete("/{group_id}/excluded/{client_code}")
+async def reinclude_excluded_client(
+    group_id: UUID,
+    client_code: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Tira o cliente da lista de descartados e o readiciona ao grupo
+    imediatamente (recriando o ClientBillingConfig se o grupo ja estiver
+    registrado), sem esperar o proximo ciclo de sync."""
+    query = select(BillingGroup).where(BillingGroup.id == group_id)
+    result = await db.execute(query)
+    g = result.scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Grupo nao encontrado")
+    if current_user.eco_empresa and g.eco_empresa != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
+
+    result = await db.execute(
+        select(BillingGroupExcludedClient).where(
+            BillingGroupExcludedClient.group_id == group_id,
+            BillingGroupExcludedClient.client_code == client_code,
+        )
+    )
+    excluded = result.scalar_one_or_none()
+    if not excluded:
+        raise HTTPException(status_code=404, detail="Cliente nao esta na lista de descartados")
+
+    new_client = BillingGroupClient(
+        group_id=group_id,
+        client_code=excluded.client_code,
+        client_name=excluded.client_name,
+        client_phone=excluded.client_phone,
+    )
+    db.add(new_client)
+    await db.delete(excluded)
+    await db.flush()
+
+    if g.status == "registered":
+        svc = ClientBillingService(db)
+        try:
+            await svc.create_config_for_group_client(g, new_client, current_user.id)
+        except Exception as e:
+            logger.warning("Erro ao recriar config para %s: %s", new_client.client_name, e)
+
+    await db.commit()
+
+    ip = request.client.host if request.client else None
+    await log_action(db, current_user.id, current_user.username,
+                     "reinclude_billing_group_client", "billing_group", str(group_id),
+                     {"client_code": client_code}, ip)
+
+    return {"detail": "Cliente reincluido"}

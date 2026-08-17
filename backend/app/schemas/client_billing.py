@@ -140,10 +140,34 @@ class BillingGroupResponse(BaseModel):
     offset_days: int
     send_time: str
     status: str
+    source_tipo_codes: Optional[list[str]] = None
+    auto_sync_enabled: bool = False
     created_by: UUID
     created_at: datetime
     updated_at: datetime
     clients: list[GroupClientResponse] = []
+
+    class Config:
+        from_attributes = True
+
+
+class GroupTypeSyncUpdate(BaseModel):
+    source_tipo_codes: list[str]
+    auto_sync_enabled: bool = True
+
+
+class ExcludeClientRequest(BaseModel):
+    client_code: str
+    client_name: str
+    client_phone: str = ""
+
+
+class ExcludedClientResponse(BaseModel):
+    id: UUID
+    client_code: str
+    client_name: str
+    client_phone: str
+    excluded_at: datetime
 
     class Config:
         from_attributes = True

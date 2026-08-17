@@ -53,6 +53,9 @@ class Settings(BaseSettings):
 
     MAX_BATCH_SIZE: int = 50
 
+    META_VERIFY_TOKEN: str = "econnect_meta_webhook_2024"
+    META_APP_SECRET: str = ""
+
     @property
     def DATABASE_URL(self) -> str:
         return f"postgresql+asyncpg://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?ssl=disable"

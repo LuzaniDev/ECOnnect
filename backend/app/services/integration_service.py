@@ -1,5 +1,4 @@
 import json
-import httpx
 from datetime import datetime, timedelta
 from uuid import UUID
 from sqlalchemy import select, and_
@@ -10,6 +9,7 @@ from ..models.request import Request
 from ..models.template import Template
 from ..models.user import User
 from ..schemas.integration import IntegrationConfigCreate, IntegrationConfigUpdate
+from .dispatch_service import dispatch_http
 
 
 DEFAULT_API_URL = "https://app.mundodosbots.com.br/api/users"
@@ -231,14 +231,12 @@ class IntegrationService:
                     '(exemplo: use "{{var}}" em vez de {{var}}).'
                 )
 
-            async with httpx.AsyncClient(timeout=600) as client:
-                response = await client.post(
-                    config.api_url,
-                    data=payload,
-                    headers={"Content-Type": "application/json"},
-                )
-                response.raise_for_status()
-                result = response.json()
+            result = await dispatch_http(
+                config.api_url,
+                payload=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=600,
+            )
 
             result_msg = {
                 "ai_response": result.get("response", ""),
@@ -260,15 +258,11 @@ class IntegrationService:
                     '(exemplo: use "{{var}}" em vez de {{var}}).'
                 )
 
-            async with httpx.AsyncClient(timeout=1200) as client:
-                response = await client.post(
-                    config.api_url,
-                    data=payload,
-                    headers=headers,
-                )
-                response.raise_for_status()
+            response_json = await dispatch_http(
+                config.api_url, payload=payload, headers=headers, timeout=1200
+            )
 
-            result_msg = {"sent": 1, "total": 1, "response": response.json()}
+            result_msg = {"sent": 1, "total": 1, "response": response_json}
         else:
             payload = override_payload if override_payload is not None else (config.manual_payload or "")
             headers = override_headers if override_headers is not None else dict(config.manual_headers or {})
@@ -285,15 +279,11 @@ class IntegrationService:
                     "(exemplo: use \"{{var}}\" em vez de {{var}})."
                 )
 
-            async with httpx.AsyncClient(timeout=30) as client:
-                response = await client.post(
-                    config.api_url,
-                    data=payload,
-                    headers=headers,
-                )
-                response.raise_for_status()
+            response_json = await dispatch_http(
+                config.api_url, payload=payload, headers=headers, timeout=30
+            )
 
-            result_msg = {"sent": 1, "total": 1, "response": response.json()}
+            result_msg = {"sent": 1, "total": 1, "response": response_json}
 
         config.last_run_at = datetime.utcnow()
         if config.schedule_enabled and config.schedule_preset:
@@ -358,11 +348,4 @@ class IntegrationService:
             "Content-Type": "application/json",
         }
 
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(
-                config.api_url,
-                json=payload,
-                headers=headers,
-            )
-            response.raise_for_status()
-            return response.json()
+        return await dispatch_http(config.api_url, payload=payload, headers=headers, timeout=30)

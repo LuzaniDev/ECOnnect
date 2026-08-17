@@ -71,6 +71,8 @@ async def get_sql_variable(
     v = result.scalar_one_or_none()
     if not v:
         raise HTTPException(status_code=404, detail="Variavel nao encontrada")
+    if current_user.eco_empresa and v.company_code and v.company_code != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
     return _build_response(v)
 
 
@@ -107,6 +109,8 @@ async def update_sql_variable(
     v = result.scalar_one_or_none()
     if not v:
         raise HTTPException(status_code=404, detail="Variavel nao encontrada")
+    if current_user.eco_empresa and v.company_code and v.company_code != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
     update_data = data.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         setattr(v, key, value)
@@ -128,6 +132,8 @@ async def delete_sql_variable(
     v = result.scalar_one_or_none()
     if not v:
         raise HTTPException(status_code=404, detail="Variavel nao encontrada")
+    if current_user.eco_empresa and v.company_code and v.company_code != current_user.eco_empresa:
+        raise HTTPException(status_code=403, detail="Acesso negado")
     await db.delete(v)
     await db.commit()
     return {"detail": "Variavel excluida"}

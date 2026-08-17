@@ -21,122 +21,7 @@ from PySide6.QtSvg import QSvgRenderer
 
 
 
-class _FilterPopup(QDialog):
-    def __init__(self, all_items: list[tuple[str, str]], selected: set[str] | None = None, parent=None):
-        super().__init__(parent)
-        t = theme_manager.current()
-        self.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint)
-        self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setStyleSheet(f"""
-            _FilterPopup {{ background: #1e1e2e; border: 1px solid #3a3a4a; border-radius: {t.RADIUS_MD}px; }}
-        """)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(2)
-
-        self._checkboxes = {}
-        for text, data in all_items:
-            if data == "":
-                continue
-            cb = QCheckBox(text)
-            cb.setChecked(data in (selected or set()))
-            cb.setStyleSheet(f"""
-                QCheckBox {{ color: #c0c0d0; font-size: {t.FONT_SM}px; padding: {t.SPACING_XS}px {t.SPACING_SM}px; }}
-                QCheckBox:hover {{ background: rgba(79,172,254,0.15); border-radius: 4px; }}
-                QCheckBox::indicator {{ width: 14px; height: 14px; }}
-            """)
-            self._checkboxes[data] = cb
-            layout.addWidget(cb)
-
-        btn_limpar = QPushButton("Limpar filtro")
-        btn_limpar.setStyleSheet(f"""
-            QPushButton {{ background: transparent; border: 1px solid #3a3a4a;
-                border-radius: 4px; padding: {t.SPACING_XS}px 12px; color: #e06c75;
-                font-size: {t.FONT_XS}px; margin-top: 6px; }}
-            QPushButton:hover {{ background: rgba(224,108,117,0.15); }}
-        """)
-        btn_limpar.clicked.connect(self._limpar)
-        layout.addWidget(btn_limpar)
-
-    def _limpar(self):
-        for cb in self._checkboxes.values():
-            cb.setChecked(False)
-        self.accept()
-
-    def get_selected(self) -> list[str]:
-        return [data for data, cb in self._checkboxes.items() if cb.isChecked()]
-
-
-class _MissedJobsDialog(QDialog):
-    def __init__(self, jobs, parent=None):
-        super().__init__(parent)
-        t = theme_manager.current()
-        self.setWindowTitle("Encontrados na Fila")
-        self.setMinimumSize(500, 350)
-        self.setStyleSheet("""
-            QDialog { background: #1e1e2e; color: #c0c0d0; }
-            QLabel { color: #c0c0d0; }
-        """)
-        self._action = "cancel"
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(12)
-
-        title = QLabel("Envios Pendentes do Periodo")
-        title.setStyleSheet(f"font-size: {t.FONT_LG}px; font-weight: 600; color: #e0e0f0;")
-        layout.addWidget(title)
-
-        total_clients = sum(len(j.get("clients", [])) for j in jobs)
-        msg = QLabel(
-            f"Voce ficou offline e <b>{len(jobs)} agendamento(s)</b> "
-            f"(<b>{total_clients}</b> cliente(s)) nao foram executados."
-        )
-        msg.setWordWrap(True)
-        msg.setStyleSheet(f"font-size: {t.FONT_SM}px; color: #a0a0b0;")
-        layout.addWidget(msg)
-
-        # Job list
-        for i, job in enumerate(jobs):
-            n_clients = len(job.get("clients", []))
-            tpl = job.get("template_name", "sem template")
-            sched = job.get("scheduled_for", "?")[:16]
-            job_lbl = QLabel(f"  #{i+1} — {n_clients} cliente(s) — {tpl} — agendado: {sched}")
-            job_lbl.setStyleSheet(f"font-size: {t.FONT_XS}px; color: #c0c0d0; padding: {t.SPACING_XS}px {t.SPACING_SM}px; border: 1px solid #3a3a4a; border-radius: 4px;")
-            layout.addWidget(job_lbl)
-
-        layout.addStretch()
-
-        btn_layout = QHBoxLayout()
-        btn_cancel = QPushButton("Cancelar Tudo")
-        btn_cancel.setStyleSheet(f"""
-            QPushButton {{ background: transparent; border: 1px solid #e06c75; border-radius: {t.RADIUS_SM}px;
-                padding: {t.SPACING_SM}px 20px; color: #e06c75; font-size: {t.FONT_SM}px; font-weight: 600; }}
-            QPushButton:hover {{ background: rgba(224,108,117,0.15); }}
-        """)
-        btn_cancel.clicked.connect(lambda: self._done("cancel"))
-        btn_layout.addWidget(btn_cancel)
-
-        btn_send = QPushButton("Enviar Agora")
-        btn_send.setStyleSheet(f"""
-            QPushButton {{ background: #4facfe; border: none; border-radius: {t.RADIUS_SM}px;
-                padding: {t.SPACING_SM}px 20px; color: #fff; font-size: {t.FONT_SM}px; font-weight: 600; }}
-            QPushButton:hover {{ background: #3d8bda; }}
-        """)
-        btn_send.clicked.connect(lambda: self._done("send"))
-        btn_layout.addWidget(btn_send)
-
-        layout.addLayout(btn_layout)
-
-    def _done(self, action):
-        self._action = action
-        self.accept()
-
-    def get_action(self):
-        return self._action
-
-
+from frontend.app.views.mundo_bots_dialogs import _FilterPopup, _MissedJobsDialog
 from frontend.app.widgets.worker import run_in_thread
 from frontend.app.widgets.dialogs import show_confirm, show_error, show_success
 from frontend.app.core.logger import logger
@@ -3855,6 +3740,9 @@ QTabBar::tab:hover {{
                         "_new": False,
                     } for c in g.get("clients", [])],
                     "_removed_clients": [],
+                    "source_tipo_codes": g.get("source_tipo_codes") or [],
+                    "auto_sync_enabled": g.get("auto_sync_enabled", False),
+                    "excluded_clients": None,
                 }
                 if group["status"] == "error":
                     for c in group["clients"]:
@@ -4133,6 +4021,11 @@ QTabBar::tab:hover {{
         sel_tipo_row.addWidget(btn_clear_sel)
         sel_tipo_row.addStretch()
         layout.addLayout(sel_tipo_row)
+
+        chk_auto_sync = QCheckBox("Sincronizar automaticamente novos clientes deste tipo (a cada 5min)")
+        chk_auto_sync.setStyleSheet(f"QCheckBox {{ color: {t.text}; font-size: {t.FONT_XS}px; spacing: 6px; }}")
+        layout.addWidget(chk_auto_sync)
+        dlg._chk_auto_sync = chk_auto_sync
 
         btn_filtrar.clicked.connect(lambda: self._ab_selector_filtrar(dlg, group_id=group_id))
         txt_nome.returnPressed.connect(lambda: self._ab_selector_filtrar(dlg, group_id=group_id))
@@ -4516,10 +4409,25 @@ QTabBar::tab:hover {{
                 group["clients"].append(client_entry)
                 added += 1
 
+        auto_sync_msg = ""
+        chk_auto_sync = getattr(dlg, "_chk_auto_sync", None)
+        if chk_auto_sync is not None and chk_auto_sync.isChecked():
+            tipo = self._ab_selector_get_tipo(dlg)
+            if tipo:
+                tipo_codes = [t for t in tipo.split(",") if t]
+                from frontend.app.api.client_billing_api import update_group_type_sync
+                try:
+                    update_group_type_sync(group_id, tipo_codes, True)
+                    group["source_tipo_codes"] = tipo_codes
+                    group["auto_sync_enabled"] = True
+                    auto_sync_msg = " Sincronizacao automatica ativada para esse(s) tipo(s)."
+                except Exception as e:
+                    show_error(self, "Aviso", f"Clientes adicionados, mas falhou ao ativar a sincronizacao automatica:\n{e}")
+
         if added > 0:
             dlg.accept()
             self._ab_update_groups_ui()
-            show_success(self, "OK", f"{added} cliente(s) adicionado(s) ao grupo '{group['name']}'.")
+            show_success(self, "OK", f"{added} cliente(s) adicionado(s) ao grupo '{group['name']}'.{auto_sync_msg}")
         else:
             show_error(self, "Aviso", "Clientes já estão no grupo.")
 
@@ -4534,6 +4442,10 @@ QTabBar::tab:hover {{
         for g in self._ab_groups:
             gid = g["id"]
             is_expanded = gid in self._ab_expanded_groups
+            if (is_expanded and g.get("auto_sync_enabled") and g.get("excluded_clients") is None
+                    and not g.get("_excluded_loading")):
+                g["_excluded_loading"] = True
+                self._ab_load_excluded_clients(gid)
             has_unsaved = g.get("_has_unsaved", False)
             status = g.get("status", "pending")
             n_errors = len(g.get("error_messages", []))
@@ -4903,6 +4815,39 @@ QTabBar::tab:hover {{
                     no_cl.setStyleSheet(f"font-size: {t.FONT_SM}px; color: {t.text_secondary}; background: transparent; border: none; padding: {t.SPACING_XS}px 0;")
                     detail_layout.addWidget(no_cl)
 
+                if g.get("auto_sync_enabled"):
+                    excluded = g.get("excluded_clients")
+                    if excluded:
+                        exc_title = QLabel(f"Clientes descartados ({len(excluded)})")
+                        exc_title.setStyleSheet(f"font-size: {t.FONT_XS}px; font-weight: 700; color: {t.text_secondary}; background: transparent; border: none; padding-top: {t.SPACING_SM}px;")
+                        detail_layout.addWidget(exc_title)
+                        for ex in excluded:
+                            ex_row = QWidget()
+                            ex_row.setStyleSheet("background: transparent;")
+                            ex_l = QHBoxLayout(ex_row)
+                            ex_l.setContentsMargins(0, 2, 0, 2)
+                            ex_l.setSpacing(8)
+                            ex_lbl = QLabel(f"{ex.get('client_code', '')} — {ex.get('client_name', '')}")
+                            ex_lbl.setStyleSheet(f"font-size: {t.FONT_XS}px; color: {t.text_secondary}; background: transparent; border: none;")
+                            ex_l.addWidget(ex_lbl)
+                            ex_l.addStretch()
+                            btn_reinc = QPushButton("Reincluir")
+                            btn_reinc.setCursor(Qt.PointingHandCursor)
+                            btn_reinc.setStyleSheet(f"""
+                                QPushButton {{ background: transparent; border: 1px solid {t.primary};
+                                    border-radius: {t.RADIUS_SM}px; padding: 2px 10px; color: {t.primary};
+                                    font-size: {t.FONT_XS}px; font-weight: 600; }}
+                                QPushButton:hover {{ background: {t.primary_hover}; color: {t.selection_text}; }}
+                            """)
+                            ex_code = ex.get("client_code", "")
+                            btn_reinc.clicked.connect(lambda checked, gid=gid, cod=ex_code: self._ab_reinclude_excluded_client(gid, cod))
+                            ex_l.addWidget(btn_reinc)
+                            detail_layout.addWidget(ex_row)
+                    elif excluded is None:
+                        exc_hint = QLabel("Carregando clientes descartados...")
+                        exc_hint.setStyleSheet(f"font-size: {t.FONT_XS}px; color: {t.text_secondary}; background: transparent; border: none; padding-top: {t.SPACING_SM}px;")
+                        detail_layout.addWidget(exc_hint)
+
                 card_layout.addWidget(detail_widget)
 
             def make_toggle(gid=gid):
@@ -5018,11 +4963,65 @@ QTabBar::tab:hover {{
                 break
         if not removed:
             return
+
+        if group.get("auto_sync_enabled"):
+            # grupo com sync automatico por tipo: exclusao precisa ser registrada
+            # no backend (reversivel), senao o proximo ciclo de sync readiciona o cliente.
+            from frontend.app.api.client_billing_api import exclude_group_client
+            def _do():
+                return exclude_group_client(group_id, client_code, removed.get("nome", ""), removed.get("fone", ""))
+            def _on_result(_):
+                group["clients"] = [c for c in group["clients"] if c["codigo"] != client_code]
+                if group.get("excluded_clients") is not None:
+                    group["excluded_clients"].append({
+                        "client_code": client_code,
+                        "client_name": removed.get("nome", ""),
+                        "client_phone": removed.get("fone", ""),
+                    })
+                self._ab_update_groups_ui()
+            def _on_error(e):
+                show_error(self, "Erro", f"Falha ao descartar cliente:\n{e}")
+            run_in_thread(_do, _on_result, _on_error, parent_window=self)
+            return
+
         group["clients"] = [c for c in group["clients"] if c["codigo"] != client_code]
         if removed.get("config_id"):
             group.setdefault("_removed_clients", []).append(removed)
         group["_has_unsaved"] = True
         self._ab_update_groups_ui()
+
+    def _ab_load_excluded_clients(self, group_id):
+        from frontend.app.api.client_billing_api import list_excluded_clients
+        def _do():
+            return list_excluded_clients(group_id)
+        def _on_result(data):
+            group = next((g for g in self._ab_groups if g["id"] == group_id), None)
+            if group:
+                group["excluded_clients"] = data
+                group["_excluded_loading"] = False
+            self._ab_update_groups_ui()
+        def _on_error(e):
+            group = next((g for g in self._ab_groups if g["id"] == group_id), None)
+            if group:
+                group["excluded_clients"] = []
+                group["_excluded_loading"] = False
+            self._ab_update_groups_ui()
+        run_in_thread(_do, _on_result, _on_error, parent_window=self)
+
+    def _ab_reinclude_excluded_client(self, group_id, client_code):
+        from frontend.app.api.client_billing_api import reinclude_excluded_client
+        def _do():
+            return reinclude_excluded_client(group_id, client_code)
+        def _on_result(_):
+            group = next((g for g in self._ab_groups if g["id"] == group_id), None)
+            if group and group.get("excluded_clients") is not None:
+                group["excluded_clients"] = [
+                    c for c in group["excluded_clients"] if c["client_code"] != client_code
+                ]
+            self._ab_load_groups()
+        def _on_error(e):
+            show_error(self, "Erro", f"Falha ao reincluir cliente:\n{e}")
+        run_in_thread(_do, _on_result, _on_error, parent_window=self)
 
     def _ab_register_group(self, group_id):
         group = next((g for g in self._ab_groups if g["id"] == group_id), None)

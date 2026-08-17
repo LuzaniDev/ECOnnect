@@ -322,12 +322,12 @@ async def _get_fb_conn(db: AsyncSession, empresa: str):
         db.add(cc)
         await db.commit()
         await db.refresh(cc)
-    import fdb
-    return fdb.connect(
-        dsn=cc.fb_database.replace("/", "\\"),
-        user=cc.fb_user,
-        password=cc.fb_password,
-        charset="WIN1252",
+    from ..fb_utils import fb_connect_timeout
+    return await asyncio.to_thread(
+        fb_connect_timeout,
+        cc.fb_database.replace("/", "\\"),
+        cc.fb_user,
+        cc.fb_password,
     )
 
 
@@ -368,19 +368,21 @@ async def list_clientes(
     empresa = current_user.eco_empresa or "01"
     fb_conn = await _get_fb_conn(db, empresa)
 
+    params = [empresa]
     filtros = []
     if nome:
-        safe = nome.replace("'", "''")
         if len(nome) >= 3:
-            filtros.append(f"AND UPPER(Clg.Nome) STARTING WITH UPPER('{safe}')")
+            filtros.append("AND UPPER(Clg.Nome) STARTING WITH UPPER(?)")
         else:
-            filtros.append(f"AND Clg.Nome CONTAINING '{safe}'")
+            filtros.append("AND Clg.Nome CONTAINING ?")
+        params.append(nome)
 
     if tipo:
         codigos = [t.strip() for t in tipo.split(",") if t.strip()]
         if codigos:
-            quoted = ", ".join(f"'{c}'" for c in codigos)
-            filtros.append(f"AND Clg.TipoCliente IN ({quoted})")
+            placeholders = ", ".join(["?"] * len(codigos))
+            filtros.append(f"AND Clg.TipoCliente IN ({placeholders})")
+            params.extend(codigos)
 
     sql = f"""
         SELECT FIRST {page_size} SKIP {page * page_size}
@@ -397,7 +399,7 @@ async def list_clientes(
     """
     try:
         cursor = fb_conn.cursor()
-        cursor.execute(sql, (empresa,))
+        cursor.execute(sql, tuple(params))
         rows = cursor.fetchall()
         pv_map = primeiros_vencimentos(fb_conn, empresa, [str(r[1] or "") for r in rows])
         fb_conn.commit()

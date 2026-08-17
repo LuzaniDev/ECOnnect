@@ -1,8 +1,7 @@
+import asyncio
 import json
 import os
 import sys
-import httpx
-import fdb
 from datetime import datetime, date, timedelta
 from uuid import UUID
 from pathlib import Path
@@ -10,10 +9,12 @@ from pathlib import Path
 from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from ..models.client_billing import ClientBillingConfig, BillingTemplate
+from ..models.client_billing import ClientBillingConfig, BillingTemplate, BillingGroup, BillingGroupClient, BillingGroupExcludedClient
 from ..models.company_config import CompanyConfig
 from ..schemas.client_billing import ClientBillingConfigCreate, ClientBillingConfigUpdate
 from ..config import settings as _cbs_settings
+from ..fb_utils import fb_connect_timeout
+from .dispatch_service import dispatch_http
 
 def primeiros_vencimentos(fb_conn, empresa: str, codigos: list[str]) -> dict[str, date]:
     """Retorna {codigo_cliente: menor vencimento pendente} para o lote de codigos.
@@ -144,20 +145,68 @@ def _today_local() -> date:
 def _get_fb_connection(empresa: str, configs: list[CompanyConfig]):
     for c in configs:
         if c.company_code == empresa:
-            conn = fdb.connect(
+            return fb_connect_timeout(
                 dsn=c.fb_database.replace("/", "\\"),
                 user=c.fb_user,
                 password=c.fb_password,
-                charset="WIN1252",
             )
-            return conn
     from ..config import settings as backend_settings
-    return fdb.connect(
+    return fb_connect_timeout(
         dsn=backend_settings.FB_DATABASE.replace("/", "\\"),
         user=backend_settings.FB_USER,
         password=backend_settings.FB_PASSWORD,
-        charset="WIN1252",
     )
+
+
+def _fetch_client_pendencias_sync(empresa: str, client_code: str, empresa_configs: list[CompanyConfig]):
+    """Bloqueante — deve rodar via asyncio.to_thread. Abre conexao Firebird,
+    consulta pendencias do cliente e fecha. Retorna (count, rows)."""
+    fb_conn = _get_fb_connection(empresa, empresa_configs)
+    try:
+        cursor = fb_conn.cursor()
+        cursor.execute(SIMPLE_COUNT_SQL, (empresa, client_code))
+        count = cursor.fetchone()[0]
+        rows = []
+        if count > 0:
+            cursor.execute(COBRANCA_SQL, (empresa, client_code))
+            rows = cursor.fetchall()
+        fb_conn.commit()
+        return count, rows
+    except Exception:
+        fb_conn.rollback()
+        raise
+    finally:
+        fb_conn.close()
+
+
+def _fetch_clients_by_tipo_sync(empresa: str, tipo_codes: list[str], empresa_configs: list[CompanyConfig]):
+    """Bloqueante — deve rodar via asyncio.to_thread. Retorna [(codigo, nome, fone), ...]
+    para todos os clientes da empresa cujo TipoCliente esteja em tipo_codes.
+    Usado por sync_groups_by_type (auto-adicao de novos clientes por tipo)."""
+    codigos = [str(t).strip() for t in tipo_codes if str(t).strip()]
+    if not codigos:
+        return []
+    placeholders = ", ".join(["?"] * len(codigos))
+    sql = f"""
+        SELECT Clg.Codigo, Clg.Nome,
+               COALESCE(NULLIF(TRIM(Clg.FoneCelular), ''), NULLIF(TRIM(Clg.Fone), '')) AS Fone
+          FROM TRecClienteGeral Clg
+          JOIN TGerEmpresa Emp ON Emp.Codigo = ?
+         WHERE Clg.TipoCliente IN ({placeholders})
+         ORDER BY Clg.Nome
+    """
+    fb_conn = _get_fb_connection(empresa, empresa_configs)
+    try:
+        cursor = fb_conn.cursor()
+        cursor.execute(sql, tuple([empresa] + codigos))
+        rows = cursor.fetchall()
+        fb_conn.commit()
+        return rows
+    except Exception:
+        fb_conn.rollback()
+        raise
+    finally:
+        fb_conn.close()
 
 
 def _format_date(raw) -> str:
@@ -374,30 +423,12 @@ class ClientBillingService:
         empresa = eco_empresa or "01"
         _log_cbs(f"get_client_pendencia_info: empresa={empresa}, client_code={client_code}, offset={offset_days}")
 
-        try:
-            fb_conn = _get_fb_connection(empresa, empresa_configs)
-        except Exception as e:
-            _log_cbs(f"Erro ao conectar Firebird: {e}", "ERROR")
-            raise
-
-        try:
-            cursor = fb_conn.cursor()
-            cursor.execute(SIMPLE_COUNT_SQL, (empresa, client_code))
-            count = cursor.fetchone()[0]
-            _log_cbs(f"count={count} para {client_code}")
-            if count == 0:
-                return (False, None)
-
-            cursor.execute(COBRANCA_SQL, (empresa, client_code))
-            rows = cursor.fetchall()
-            _log_cbs(f"rows={len(rows)} para {client_code}")
-            fb_conn.commit()
-        except Exception as e:
-            _log_cbs(f"Erro na query Firebird: {e}", "ERROR")
-            fb_conn.rollback()
-            raise
-        finally:
-            fb_conn.close()
+        count, rows = await asyncio.to_thread(
+            _fetch_client_pendencias_sync, empresa, client_code, empresa_configs
+        )
+        _log_cbs(f"count={count} rows={len(rows)} para {client_code}")
+        if count == 0:
+            return (False, None)
 
         for row in rows:
             venc = row[17]
@@ -415,6 +446,103 @@ class ClientBillingService:
 
         _log_cbs("nenhum vencimento valido encontrado")
         return (False, None)
+
+    async def create_config_for_group_client(
+        self, group: BillingGroup, client: BillingGroupClient, created_by
+    ) -> ClientBillingConfig:
+        """Cria o ClientBillingConfig de um BillingGroupClient a partir dos
+        dados do grupo (template/token/agenda) e vincula client.config_id.
+        Usado por POST /billing-groups/{id}/register e por sync_groups_by_type
+        (auto-adicao de novos clientes por tipo)."""
+        config = ClientBillingConfig(
+            client_code=client.client_code,
+            client_name=client.client_name,
+            client_phone=client.client_phone,
+            eco_empresa=group.eco_empresa,
+            billing_template_id=group.billing_template_id,
+            template_name=group.template_name,
+            template_method=group.template_method,
+            template_url=group.template_url,
+            template_headers=group.template_headers,
+            template_body=group.template_body,
+            template_tag=group.template_tag,
+            api_token=group.api_token,
+            flow_id=group.flow_id,
+            offset_days=group.offset_days,
+            send_time=group.send_time,
+            created_by=created_by,
+        )
+        try:
+            has_pendencias, next_date = await self.get_client_pendencia_info(
+                group.eco_empresa, client.client_code, group.offset_days
+            )
+            config.is_active = has_pendencias
+            config.next_check_date = next_date
+        except Exception as e:
+            _log_cbs(f"create_config_for_group_client: {client.client_code} erro ao verificar pendencias: {e}", "WARNING")
+        self.db.add(config)
+        await self.db.flush()
+        client.config_id = config.id
+        await self.db.flush()
+        return config
+
+    async def sync_groups_by_type(self):
+        """Roda periodicamente (_group_sync_loop, main.py): para cada grupo
+        com auto_sync_enabled, busca no Firebird clientes do(s) tipo(s)
+        configurado(s) que ainda nao estao no grupo (nem foram descartados
+        manualmente) e os adiciona — criando o ClientBillingConfig na hora
+        se o grupo ja estiver registrado."""
+        result = await self.db.execute(
+            select(BillingGroup)
+            .options(
+                selectinload(BillingGroup.clients),
+                selectinload(BillingGroup.excluded_clients),
+            )
+            .where(BillingGroup.auto_sync_enabled == True)
+        )
+        groups = result.scalars().all()
+        if not groups:
+            return
+
+        empresa_configs_result = await self.db.execute(select(CompanyConfig))
+        empresa_configs = empresa_configs_result.scalars().all()
+
+        for group in groups:
+            tipo_codes = group.source_tipo_codes or []
+            if not tipo_codes:
+                continue
+            try:
+                known_codes = {c.client_code for c in group.clients} | {
+                    c.client_code for c in group.excluded_clients
+                }
+                empresa = group.eco_empresa or "01"
+                rows = await asyncio.to_thread(
+                    _fetch_clients_by_tipo_sync, empresa, tipo_codes, empresa_configs
+                )
+                added = 0
+                for codigo, nome, fone in rows:
+                    codigo = str(codigo or "").strip()
+                    if not codigo or codigo in known_codes:
+                        continue
+                    client = BillingGroupClient(
+                        group_id=group.id,
+                        client_code=codigo,
+                        client_name=str(nome or ""),
+                        client_phone=str(fone or "").strip(),
+                    )
+                    self.db.add(client)
+                    await self.db.flush()
+                    if group.status == "registered":
+                        await self.create_config_for_group_client(group, client, group.created_by)
+                    known_codes.add(codigo)
+                    added += 1
+                if added:
+                    group.updated_at = datetime.utcnow()
+                    _log_cbs(f"sync_groups_by_type: grupo {group.id} ({group.name}) +{added} cliente(s) novo(s)")
+                await self.db.commit()
+            except Exception as e:
+                await self.db.rollback()
+                _log_cbs(f"sync_groups_by_type: ERRO grupo {group.id}: {e}", "ERROR")
 
     async def _resolve_template_data(self, config: ClientBillingConfig) -> dict:
         if config.billing_template_id:
@@ -542,26 +670,36 @@ class ClientBillingService:
         )
         empresa_configs = empresa_configs_result.scalars().all()
 
+        # so vale a pena buscar em lote quem ja passaria no primeiro filtro local
+        # (next_check_date <= today); os demais ja seriam pulados sem tocar o Firebird.
+        candidates = [c for c in configs if not (c.next_check_date and c.next_check_date > today)]
+        pv_map = await self._batch_first_vencimentos(candidates, empresa_configs) if candidates else {}
+
         processed = 0
         skipped = 0
         sent = 0
         errors = 0
         for config in configs:
             try:
-                result = await self._process_config(config, empresa_configs, today, current_time)
+                empresa = config.eco_empresa or "01"
+                pv_hint = pv_map.get((empresa, config.client_code))
+                result = await self._process_config(config, empresa_configs, today, current_time, pv_hint=pv_hint)
                 if result == "sent":
                     sent += 1
                 elif result == "skipped":
                     skipped += 1
                 processed += 1
+                # commit por config: se o processo cair no meio do ciclo, o que ja foi
+                # enviado/atualizado nao se perde nem e reenviado no proximo ciclo.
+                await self.db.commit()
             except Exception as e:
                 errors += 1
+                await self.db.rollback()
                 _log_cbs(f"check_due_configs: ERRO processando {config.client_code} ({config.client_name}): {e}", "ERROR")
                 import traceback
                 _log_cbs(f"check_due_configs: TRACEBACK: {traceback.format_exc()}", "ERROR")
 
         _log_cbs(f"check_due_configs: ciclo concluido - processed={processed}, sent={sent}, skipped={skipped}, errors={errors}")
-        await self.db.commit()
 
     async def check_single_config(self, config: ClientBillingConfig):
         today = _today_local()
@@ -578,7 +716,6 @@ class ClientBillingService:
         await self.db.commit()
 
     async def send_test(self, config: ClientBillingConfig):
-        import httpx
         tpl = await self._resolve_template_data(config)
         body_template = tpl["body"] or ""
 
@@ -589,23 +726,13 @@ class ClientBillingService:
                 select(CompanyConfig)
             )
             empresa_configs = empresa_configs_result.scalars().all()
-            fb_conn = _get_fb_connection(empresa, empresa_configs)
-            try:
-                cursor = fb_conn.cursor()
-                cursor.execute(SIMPLE_COUNT_SQL, (empresa, config.client_code))
-                count = cursor.fetchone()[0]
-                if count > 0:
-                    cursor.execute(COBRANCA_SQL, (empresa, config.client_code))
-                    rows = cursor.fetchall()
-                    for row in rows:
-                        if row[17] is not None:
-                            fb_row = row
-                            break
-                fb_conn.commit()
-            except Exception:
-                fb_conn.rollback()
-            finally:
-                fb_conn.close()
+            count, rows = await asyncio.to_thread(
+                _fetch_client_pendencias_sync, empresa, config.client_code, empresa_configs
+            )
+            for row in rows:
+                if row[17] is not None:
+                    fb_row = row
+                    break
         except Exception:
             pass
 
@@ -632,15 +759,35 @@ class ClientBillingService:
                     headers[str(h[0])] = str(h[1])
         headers["X-ACCESS-TOKEN"] = tpl["api_token"]
 
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(
-                tpl["url"],
-                json=payload,
-                headers=headers,
-            )
-            response.raise_for_status()
-            return response.json()
+        return await dispatch_http(tpl["url"], payload=payload, headers=headers, timeout=30)
 
+
+    async def _batch_first_vencimentos(
+        self, configs: list[ClientBillingConfig], empresa_configs: list[CompanyConfig]
+    ) -> dict[tuple[str, str], date]:
+        """1 conexao/consulta em lote por empresa (nao 1 por cliente) para saber o
+        vencimento mais proximo de cada cliente ativo. Usado por check_due_configs
+        para poupar a consulta detalhada de clientes claramente ainda nao due."""
+        by_empresa: dict[str, list[str]] = {}
+        for c in configs:
+            empresa = c.eco_empresa or "01"
+            by_empresa.setdefault(empresa, []).append(c.client_code)
+
+        pv_map: dict[tuple[str, str], date] = {}
+        for empresa, codigos in by_empresa.items():
+            try:
+                def _fetch(empresa=empresa, codigos=codigos):
+                    fb_conn = _get_fb_connection(empresa, empresa_configs)
+                    try:
+                        return primeiros_vencimentos(fb_conn, empresa, codigos)
+                    finally:
+                        fb_conn.close()
+                result = await asyncio.to_thread(_fetch)
+                for codigo, venc in result.items():
+                    pv_map[(empresa, codigo)] = venc
+            except Exception as e:
+                _log_cbs(f"_batch_first_vencimentos: ERRO empresa={empresa}: {e}", "WARNING")
+        return pv_map
 
     async def _process_config(
         self,
@@ -648,6 +795,7 @@ class ClientBillingService:
         empresa_configs: list[CompanyConfig],
         today: date,
         current_time: str,
+        pv_hint: date | None = None,
     ):
         _log_cbs(f"_process_config: {config.client_code} ({config.client_name}) | next_check={config.next_check_date} send_time={config.send_time} offset={config.offset_days} last_venc={config.last_pendencia_vencimento}")
 
@@ -659,30 +807,32 @@ class ClientBillingService:
             _log_cbs(f"_process_config: {config.client_code} SKIP current_time({current_time}) < send_time({config.send_time})")
             return "skipped"
 
-        empresa = config.eco_empresa or "01"
-        fb_conn = _get_fb_connection(empresa, empresa_configs)
-
-        try:
-            cursor = fb_conn.cursor()
-            cursor.execute(SIMPLE_COUNT_SQL, (empresa, config.client_code))
-            count = cursor.fetchone()[0]
-            _log_cbs(f"_process_config: {config.client_code} firebird pendencias={count}")
-            if count == 0:
-                config.is_active = False
-                config.next_check_date = None
-                _log_cbs(f"_process_config: {config.client_code} DESATIVADO (sem pendencias no Firebird)")
-                fb_conn.commit()
-                fb_conn.close()
+        # pv_hint = vencimento mais proximo do cliente, ja calculado em lote (1 query
+        # por empresa, nao 1 por cliente) antes do loop. Se nem a pendencia mais
+        # proxima estiver due, nenhuma outra estara (elas so tem vencimento maior) —
+        # da pra pular sem abrir conexao/consultar o Firebird individualmente.
+        if pv_hint is not None:
+            estimate_send = pv_hint + timedelta(days=config.offset_days)
+            if estimate_send > today:
+                _log_cbs(f"_process_config: {config.client_code} SKIP (lote) estimate_send({estimate_send}) > today({today})")
+                config.next_check_date = estimate_send
                 return "skipped"
-            cursor.execute(COBRANCA_SQL, (empresa, config.client_code))
-            rows = cursor.fetchall()
-            fb_conn.commit()
+
+        empresa = config.eco_empresa or "01"
+        try:
+            count, rows = await asyncio.to_thread(
+                _fetch_client_pendencias_sync, empresa, config.client_code, empresa_configs
+            )
         except Exception as e:
-            fb_conn.rollback()
             _log_cbs(f"_process_config: {config.client_code} ERRO Firebird: {e}", "ERROR")
             raise
-        finally:
-            fb_conn.close()
+
+        _log_cbs(f"_process_config: {config.client_code} firebird pendencias={count}")
+        if count == 0:
+            config.is_active = False
+            config.next_check_date = None
+            _log_cbs(f"_process_config: {config.client_code} DESATIVADO (sem pendencias no Firebird)")
+            return "skipped"
 
         target_date = None
         target_row = None
@@ -756,7 +906,9 @@ class ClientBillingService:
         _log_cbs(f"_send_message: {config.client_code} template_url={tpl['url']} method={tpl['method']}")
         body_template = tpl["body"] or ""
         processed_body = _substitute_placeholders(body_template, row)
-        _log_cbs(f"_send_message: {config.client_code} body_preview={processed_body[:200]}")
+        # nao logar o corpo com dados reais do cliente (nome, valores, telefone) —
+        # so o tamanho, suficiente pra debugar template vazio/malformado.
+        _log_cbs(f"_send_message: {config.client_code} body_len={len(processed_body)}")
 
         try:
             payload = json.loads(processed_body)
@@ -771,13 +923,7 @@ class ClientBillingService:
                     headers[str(h[0])] = str(h[1])
         headers["X-ACCESS-TOKEN"] = tpl["api_token"]
 
-        async with httpx.AsyncClient(timeout=30) as client:
-            _log_cbs(f"_send_message: {config.client_code} POST para {tpl['url']}")
-            response = await client.post(
-                tpl["url"],
-                json=payload,
-                headers=headers,
-            )
-            _log_cbs(f"_send_message: {config.client_code} response status={response.status_code}")
-            response.raise_for_status()
-            return response.json()
+        _log_cbs(f"_send_message: {config.client_code} POST para {tpl['url']}")
+        result = await dispatch_http(tpl["url"], payload=payload, headers=headers, timeout=30)
+        _log_cbs(f"_send_message: {config.client_code} enviado OK")
+        return result

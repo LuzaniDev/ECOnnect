@@ -39,11 +39,27 @@ def _backend_log(msg: str, level: str = "INFO") -> None:
 _backend_log("=== modulo backend.app.main carregado ===")
 
 SCHEDULER_INTERVAL = 30
+GROUP_SYNC_INTERVAL = 300  # 5min — mais espacado que o scheduler de cobranca pois
+                           # consulta o Firebird por tipo (mais pesado que por cliente)
 DB_RETRIES = 1
 DB_RETRY_DELAY = 3
 
 
+_MIGRATION_LOCK_KEY = 837551  # chave arbitraria fixa p/ pg_advisory_lock (evita 2 instancias migrando ao mesmo tempo)
+
+
 async def _run_migrations():
+    async with engine.connect() as lock_conn:
+        await lock_conn.execute(text(f"SELECT pg_advisory_lock({_MIGRATION_LOCK_KEY})"))
+        _backend_log("[MIGRATION] Lock de migracao adquirido")
+        try:
+            await _run_migrations_body()
+        finally:
+            await lock_conn.execute(text(f"SELECT pg_advisory_unlock({_MIGRATION_LOCK_KEY})"))
+            _backend_log("[MIGRATION] Lock de migracao liberado")
+
+
+async def _run_migrations_body():
     _backend_log("[MIGRATION] Iniciando _run_migrations()...")
     async with async_session() as session:
         try:
@@ -460,6 +476,66 @@ async def _run_migrations():
             await session.rollback()
             _backend_log(f"[MIGRATION] Erro migration client_billing_configs billing_template_id: {e}", "WARNING")
 
+    async with async_session() as session:
+        try:
+            result = await session.execute(text(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'billing_groups' AND column_name = 'source_tipo_codes'"
+            ))
+            if not result.fetchone():
+                await session.execute(text("ALTER TABLE billing_groups ADD COLUMN source_tipo_codes JSON"))
+                _backend_log("[MIGRATION] Coluna source_tipo_codes adicionada em billing_groups")
+            result = await session.execute(text(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'billing_groups' AND column_name = 'auto_sync_enabled'"
+            ))
+            if not result.fetchone():
+                await session.execute(text("ALTER TABLE billing_groups ADD COLUMN auto_sync_enabled BOOLEAN NOT NULL DEFAULT FALSE"))
+                _backend_log("[MIGRATION] Coluna auto_sync_enabled adicionada em billing_groups")
+            await session.commit()
+        except Exception as e:
+            await session.rollback()
+            _backend_log(f"[MIGRATION] Erro migration billing_groups source_tipo_codes/auto_sync_enabled: {e}", "WARNING")
+
+    async with async_session() as session:
+        try:
+            result = await session.execute(text(
+                "SELECT table_name FROM information_schema.tables WHERE table_name = 'billing_group_excluded_clients'"
+            ))
+            if not result.fetchone():
+                await session.execute(text("""
+                    CREATE TABLE billing_group_excluded_clients (
+                        id UUID PRIMARY KEY,
+                        group_id UUID REFERENCES billing_groups(id) ON DELETE CASCADE NOT NULL,
+                        client_code VARCHAR(20) NOT NULL,
+                        client_name VARCHAR(200) NOT NULL,
+                        client_phone VARCHAR(20) NOT NULL,
+                        excluded_by UUID REFERENCES users(id),
+                        excluded_at TIMESTAMP DEFAULT NOW()
+                    )
+                """))
+                await session.execute(text(
+                    "CREATE UNIQUE INDEX ix_billing_group_excluded_unique ON billing_group_excluded_clients (group_id, client_code)"
+                ))
+                _backend_log("[MIGRATION] Tabela billing_group_excluded_clients criada")
+            await session.commit()
+        except Exception as e:
+            await session.rollback()
+            _backend_log(f"[MIGRATION] Erro migration billing_group_excluded_clients: {e}", "WARNING")
+
+    async with async_session() as session:
+        try:
+            result = await session.execute(text(
+                "SELECT indexname FROM pg_indexes WHERE tablename = 'client_billing_configs' AND indexname = 'ix_client_billing_configs_is_active'"
+            ))
+            if not result.fetchone():
+                await session.execute(text(
+                    "CREATE INDEX ix_client_billing_configs_is_active ON client_billing_configs (is_active)"
+                ))
+                _backend_log("[MIGRATION] Indice ix_client_billing_configs_is_active criado")
+            await session.commit()
+        except Exception as e:
+            await session.rollback()
+            _backend_log(f"[MIGRATION] Erro migration client_billing_configs is_active index: {e}", "WARNING")
+
     _backend_log("[MIGRATION] _run_migrations() concluido")
 
 
@@ -515,6 +591,24 @@ async def _scheduler_loop():
 
         _backend_log(f"[Scheduler] Ciclo #{cycle} finalizado, proximo em {SCHEDULER_INTERVAL}s")
         await asyncio.sleep(SCHEDULER_INTERVAL)
+
+
+async def _group_sync_loop():
+    """A cada GROUP_SYNC_INTERVAL, adiciona automaticamente aos grupos de
+    cobranca (auto_sync_enabled) os clientes novos que se encaixem no(s)
+    tipo(s) configurado(s) — ver ClientBillingService.sync_groups_by_type."""
+    _backend_log("[GroupSync] === LOOP DE SYNC POR TIPO INICIADO ===")
+    while True:
+        try:
+            async with async_session() as session:
+                cb_service = ClientBillingService(session)
+                await cb_service.sync_groups_by_type()
+        except Exception as e:
+            _backend_log(f"[GroupSync] Erro no ciclo: {e}", "ERROR")
+            import traceback
+            _backend_log(f"[GroupSync] TRACEBACK: {traceback.format_exc()}", "ERROR")
+
+        await asyncio.sleep(GROUP_SYNC_INTERVAL)
 
 
 @asynccontextmanager
@@ -616,14 +710,20 @@ async def lifespan(app: FastAPI):
 
     _backend_log("[LIFESPAN] Iniciando scheduler...")
     scheduler_task = asyncio.create_task(_scheduler_loop())
+    group_sync_task = asyncio.create_task(_group_sync_loop())
 
     _backend_log("[LIFESPAN] Lifspan pronto! Servidor aceitando requisicoes.")
     yield
 
     _backend_log("[LIFESPAN] Encerrando lifespan...")
     scheduler_task.cancel()
+    group_sync_task.cancel()
     try:
         await scheduler_task
+    except asyncio.CancelledError:
+        pass
+    try:
+        await group_sync_task
     except asyncio.CancelledError:
         pass
     await engine.dispose()
@@ -635,8 +735,11 @@ _backend_log("[APP] FastAPI app criada com lifespan")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    # app local: a UI roda embutida (sem Origin) ou em 127.0.0.1/localhost.
+    # authenticacao e via Bearer token no header, nao cookie, entao nao
+    # precisa de allow_credentials (que a spec CORS desaconselha junto de "*").
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )

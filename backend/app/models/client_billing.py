@@ -89,11 +89,18 @@ class BillingGroup(Base):
 
     status = Column(String(20), nullable=False, default="pending")
 
+    # tipo(s) de cliente (TRecTipoCliente.COD_TIPO) usados para montar o grupo;
+    # quando auto_sync_enabled, novos clientes desse(s) tipo(s) sao adicionados
+    # automaticamente pelo _group_sync_loop (main.py).
+    source_tipo_codes = Column(JSON, nullable=True)
+    auto_sync_enabled = Column(Boolean, nullable=False, default=False)
+
     created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     clients = relationship("BillingGroupClient", back_populates="group", cascade="all, delete-orphan")
+    excluded_clients = relationship("BillingGroupExcludedClient", back_populates="group", cascade="all, delete-orphan")
     creator = relationship("User")
     billing_template = relationship("BillingTemplate", foreign_keys=[billing_template_id])
 
@@ -111,3 +118,19 @@ class BillingGroupClient(Base):
 
     group = relationship("BillingGroup", back_populates="clients")
     config = relationship("ClientBillingConfig", foreign_keys=[config_id])
+
+
+class BillingGroupExcludedClient(Base):
+    """Cliente descartado manualmente da regra de auto-sync por tipo de um
+    grupo — fica fora ate ser reincluido (DELETE /excluded/{client_code})."""
+    __tablename__ = "billing_group_excluded_clients"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    group_id = Column(UUID(as_uuid=True), ForeignKey("billing_groups.id", ondelete="CASCADE"), nullable=False)
+    client_code = Column(String(20), nullable=False)
+    client_name = Column(String(200), nullable=False)
+    client_phone = Column(String(20), nullable=False)
+    excluded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    excluded_at = Column(DateTime, default=datetime.utcnow)
+
+    group = relationship("BillingGroup", back_populates="excluded_clients")
